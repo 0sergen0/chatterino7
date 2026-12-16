@@ -79,7 +79,8 @@ private:
         NativeMessagingServer &parent_;
     };
 
-    void syncChannels(const QJsonArray &twitchChannels);
+    void syncChannels(const QJsonArray &twitchChannels,
+                      const QJsonArray &kickChannels);
 
     ReceiverThread *thread;
 

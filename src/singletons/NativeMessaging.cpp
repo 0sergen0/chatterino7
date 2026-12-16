@@ -9,6 +9,7 @@
 #include "common/Modes.hpp"
 #include "common/QLogging.hpp"
 #include "debug/AssertInGuiThread.hpp"
+#include "providers/kick/KickChatServer.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Settings.hpp"
@@ -483,7 +484,7 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
     }
 #endif
 
-    if (type != u"twitch"_s)
+    if (type != u"twitch"_s && type != u"kick"_s)
     {
         qCDebug(chatterinoNativeMessage) << "NM unknown channel type";
         return;
@@ -492,7 +493,9 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
     postToThread([=] {
         if (!name.isEmpty())
         {
-            auto channel = getApp()->getTwitch()->getOrAddChannel(name);
+            auto channel = type == u"kick"_s
+                               ? getApp()->getKickChatServer()->getOrCreate(name)
+                               : getApp()->getTwitch()->getOrAddChannel(name);
             if (getApp()->getTwitch()->getWatchingChannel().get() != channel)
             {
                 getApp()->getTwitch()->setWatchingChannel(channel);
@@ -505,8 +508,11 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
             auto *window = AttachedWindow::getForeground(args);
             if (!name.isEmpty())
             {
-                window->setChannel(
-                    getApp()->getTwitch()->getOrAddChannel(name));
+                window->setChannel(type == u"kick"_s
+                                       ? getApp()->getKickChatServer()
+                                             ->getOrCreate(name)
+                                       : getApp()->getTwitch()
+                                             ->getOrAddChannel(name));
             }
 #endif
         }
@@ -536,19 +542,21 @@ void NativeMessagingServer::ReceiverThread::handleDetach(
 void NativeMessagingServer::ReceiverThread::handleSync(const QJsonObject &root)
 {
     // Structure:
-    // { action: 'sync', twitchChannels?: string[] }
+    // { action: 'sync', twitchChannels?: string[], kickChannels?: string[] }
     postToThread([&parent = this->parent_,
-                  twitch = root["twitchChannels"_L1].toArray()] {
-        parent.syncChannels(twitch);
+                  twitch = root["twitchChannels"_L1].toArray(),
+                  kick = root["kickChannels"_L1].toArray()] {
+        parent.syncChannels(twitch, kick);
     });
 }
 
-void NativeMessagingServer::syncChannels(const QJsonArray &twitchChannels)
+void NativeMessagingServer::syncChannels(const QJsonArray &twitchChannels,
+                                         const QJsonArray &kickChannels)
 {
     assertInGuiThread();
 
     std::vector<ChannelPtr> updated;
-    updated.reserve(twitchChannels.size());
+    updated.reserve(twitchChannels.size() + kickChannels.size());
     for (const auto value : twitchChannels)
     {
         auto name = value.toString();
@@ -558,6 +566,15 @@ void NativeMessagingServer::syncChannels(const QJsonArray &twitchChannels)
         }
         // the deduping is done on the extension side
         updated.emplace_back(getApp()->getTwitch()->getOrAddChannel(name));
+    }
+    for (const auto value : kickChannels)
+    {
+        auto name = value.toString();
+        if (name.isEmpty())
+        {
+            continue;
+        }
+        updated.emplace_back(getApp()->getKickChatServer()->getOrCreate(name));
     }
 
     // This will destroy channels that aren't used anymore.
