@@ -1,44 +1,95 @@
 name: Sync upstream
-
 on:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
-
-concurrency:
-  group: upstream-sync-chatterino7
-  cancel-in-progress: false
+concurrency: upstream-sync
+permissions: {}
 
 jobs:
   sync:
+    if: github.repository == '0sergen0/chatterino7' && github.ref == 'refs/heads/chatterino7'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      candidate: ${{ steps.merge.outputs.candidate }}
     steps:
-      - name: Check out fork
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: chatterino7
-
-      - name: Merge latest SevenTV changes
+          fetch-depth: 0
+          persist-credentials: true
+      - id: merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: chatterino7
+          UPSTREAM: SevenTV/chatterino7
+          BRANCH: automation/upstream-sync
         run: |
-          git fetch https://github.com/SevenTV/chatterino7.git master
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              merge --no-edit FETCH_HEAD
+          set -euo pipefail
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" refs/tags/nightly-build
+          tip=$(git rev-parse 'FETCH_HEAD^{commit}')
+          echo "Nightly: https://github.com/$UPSTREAM/commit/$tip" >> "$GITHUB_STEP_SUMMARY"
+          if git merge-base --is-ancestor "$tip" HEAD; then
+            echo "Already up to date with $UPSTREAM at $tip" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          pr=$(gh pr list -R "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if git rev-parse --verify -q "origin/$BRANCH"; then
+            git switch --detach "origin/$BRANCH"
+            if [[ -n "$pr" ]] && git merge-base --is-ancestor "$tip" HEAD && git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+              echo "Nightly already tracked in PR #$pr" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git merge --no-edit "$GITHUB_SHA"
+          fi
+          if ! git merge-base --is-ancestor "$tip" HEAD; then
+            if ! git merge --no-ff --no-commit "$tip"; then
+              git diff --name-only --diff-filter=U >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            # Keep the fork's workflows under manual review.
+            git restore --source="$GITHUB_SHA" --staged --worktree -- .github/workflows
+            git commit -m "Merge $UPSTREAM@$tip into the fork for review"
+          fi
+          if git diff --quiet "$GITHUB_SHA" HEAD; then
+            echo "No source changes outside workflows." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push origin "HEAD:refs/heads/$BRANCH"
+          if [[ -z "$pr" ]]; then
+            gh pr create -R "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" \
+              --title "Sync $UPSTREAM Nightly (nightly-build)" \
+              --body "Check the [sync builds](https://github.com/$GITHUB_REPOSITORY/actions/workflows/sync-upstream.yml) and verify Kick collectibles and Twitch/Kick Watching before merging. Workflow files are maintained separately. Use a merge commit to retain upstream history."
+          fi
+          echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Open or update upstream sync pull request
-        uses: peter-evans/create-pull-request@v7
+  build:
+    needs: sync
+    if: needs.sync.outputs.candidate != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: ghcr.io/chatterino/chatterino2-build-ubuntu-24.04:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          token: ${{ github.token }}
-          branch: automation/upstream-sync
-          delete-branch: true
-          base: chatterino7
-          title: "Sync latest SevenTV/Chatterino7 changes"
-          commit-message: "Merge latest SevenTV/Chatterino7 changes"
-          body: |
-            Automated update from `SevenTV/chatterino7:master`.
-
-            Review the merge and confirm the Kick collectibles and browser Watching changes still work before merging and publishing a new release.
+          ref: ${{ needs.sync.outputs.candidate }}
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          CXXFLAGS=-fno-sized-deallocation cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release -DPAJLADA_SETTINGS_USE_BOOST_FILESYSTEM=On \
+            -DUSE_PRECOMPILED_HEADERS=OFF -DCHATTERINO_LTO=Off \
+            -DCMAKE_PREFIX_PATH="$Qt6_DIR/lib/cmake" -DCHATTERINO_STATIC_QT_BUILD=On \
+            -DCHATTERINO_NIGHTLY_BUILD=On -DFORCE_JSON_GENERATION=Off \
+            -DCHATTERINO_PLUGINS=On -DFORCE_LUA_DEFINITIONS_GENERATION=On
+          cmake --build build --parallel 3
