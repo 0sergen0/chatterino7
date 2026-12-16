@@ -145,20 +145,18 @@ auto makeEmoteMessageSorted(const std::vector<EmotePtr> &emotes,
     return builder.release();
 }
 
-auto makeKickCollectiblesMessage()
+auto makeKickCollectiblesMessage(const EmoteMap &collectibles)
 {
-    // These are Kick emotes whose IDs and names have been confirmed from
-    // Kick chat messages. Keep the send token on the link: inserting the
-    // display name alone would not send a native Kick emote.
     MessageBuilder builder;
     builder->flags.set(MessageFlag::Centered);
     builder->flags.set(MessageFlag::DisableCompactEmotes);
-    for (const auto &[id, name] : KickEmotes::collectibles)
+    for (const auto &[name, emote] : collectibles)
     {
-        auto token = u"[emote:" % id % u":" % name % u"]";
+        auto token = u"[emote:" % emote->id.string % u":" %
+                     emote->name.string % u"]";
         builder
             .emplace<EmoteElement>(
-                KickEmotes::emoteForID(id, name),
+                emote,
                 MessageElementFlags{MessageElementFlag::AlwaysShow,
                                     MessageElementFlag::Emote})
             ->setLink(Link(Link::InsertText, token));
@@ -608,9 +606,20 @@ EmotePopup::EmotePopup(QWidget *parent)
     this->globalEmotesView_ = makeView("Global");
     this->viewEmojis_ = makeView("Emojis");
     this->collectiblesView_ = makeView("Collectibles");
+    this->collectiblesView_->setChannel(
+        std::make_shared<Channel>("", Channel::Type::None));
     auto collectiblesChannel = this->collectiblesView_->underlyingChannel();
-    collectiblesChannel->addMessage(makeKickCollectiblesMessage(),
-                                    MessageContext::Original);
+    auto reloadCollectibles = [collectiblesChannel] {
+        collectiblesChannel->clearMessages();
+        collectiblesChannel->addMessage(
+            makeKickCollectiblesMessage(
+                *getApp()->getKickChatServer()->collectibleEmotes()),
+            MessageContext::Original);
+    };
+    reloadCollectibles();
+    this->signalHolder_.managedConnect(
+        getApp()->getKickChatServer()->collectibleEmotesChanged,
+        std::move(reloadCollectibles));
 
     this->notebook_->select(this->subEmotesView_);
 
@@ -739,6 +748,14 @@ void EmotePopup::loadChannel(ChannelPtr channel)
     this->channel_ = std::move(channel);
     this->twitchChannel_ = dynamic_cast<TwitchChannel *>(this->channel_.get());
     this->kickChannel_ = dynamic_cast<KickChannel *>(this->channel_.get());
+
+    if (!this->kickChannel_ &&
+        this->notebook_->getSelectedPage() == this->collectiblesView_)
+    {
+        this->notebook_->select(this->subEmotesView_);
+    }
+    this->notebook_->setPageAvailable(this->collectiblesView_,
+                                      this->kickChannel_ != nullptr);
 
     this->setWindowTitle("Emotes in #" + this->channel_->getName());
 

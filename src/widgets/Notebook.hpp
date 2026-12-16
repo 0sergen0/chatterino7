@@ -15,6 +15,8 @@
 #include <QMessageBox>
 #include <QWidget>
 
+#include <unordered_set>
+
 #include <functional>
 #include <optional>
 #include <span>
@@ -51,6 +53,7 @@ public:
     NotebookTab *addPageAt(QWidget *page, int position,
                            QString title = QString(), bool select = false);
     void removePage(QWidget *page);
+    void setPageAvailable(QWidget *page, bool available);
     void duplicatePage(QWidget *page);
     void removeCurrentPage();
 
@@ -241,6 +244,7 @@ private:
     size_t visibleButtonCount() const;
 
     QList<Item> items_;
+    std::unordered_set<const QWidget *> unavailablePages_;
     QMenu *menu_ = nullptr;
     QWidget *selectedPage_ = nullptr;
 

@@ -42,6 +42,20 @@ T stringSwitch(std::string_view provided, std::string_view match, T &&value,
     return stringSwitch<T>(provided, std::forward<decltype(rest)>(rest)...);
 }
 
+std::shared_ptr<const chatterino::EmoteMap> verifiedCollectibles()
+{
+    static const auto emotes = [] {
+        auto result = std::make_shared<chatterino::EmoteMap>();
+        for (const auto &[id, name] : chatterino::KickEmotes::verifiedCollectibles)
+        {
+            auto emote = chatterino::KickEmotes::emoteForID(id, name);
+            (*result)[emote->name] = std::move(emote);
+        }
+        return std::shared_ptr<const chatterino::EmoteMap>(std::move(result));
+    }();
+    return emotes;
+}
+
 }  // namespace
 
 namespace chatterino {
@@ -56,6 +70,10 @@ KickChatServer::~KickChatServer() = default;
 void KickChatServer::initialize()
 {
     this->initializeSeventvEventApi(getApp()->getSeventvEventAPI());
+    this->signalHolder_.managedConnect(
+        getApp()->getAccounts()->kick.currentUserChanged,
+        [this] { this->loadCollectibleEmotes(); });
+    this->loadCollectibleEmotes();
 }
 
 std::shared_ptr<KickChannel> KickChatServer::findByRoomID(uint64_t roomID) const
@@ -500,6 +518,93 @@ std::shared_ptr<const EmoteMap> KickChatServer::globalEmotes() const
         return EMPTY_EMOTE_MAP;
     }
     return this->globalEmotes_;
+}
+
+std::shared_ptr<const EmoteMap> KickChatServer::collectibleEmotes() const
+{
+    if (!this->collectibleEmotes_ || this->collectibleEmotes_->empty())
+    {
+        return verifiedCollectibles();
+    }
+    return this->collectibleEmotes_;
+}
+
+void KickChatServer::loadCollectibleEmotes()
+{
+    const auto requestID = ++this->collectibleRequestId_;
+    auto account = getApp()->getAccounts()->kick.current();
+    if (account && this->collectibleAccountConnected_ != account.get())
+    {
+        this->collectibleAccountConnected_ = account.get();
+        this->signalHolder_.managedConnect(account->authUpdated,
+                                           [this] {
+                                               this->loadCollectibleEmotes();
+                                           });
+    }
+    const auto userID = account && !account->isAnonymous() ? account->userID() : 0;
+    const auto authToken = account ? account->authToken() : QString{};
+
+    if (userID == 0 || authToken.isEmpty())
+    {
+        this->collectibleUserID_ = 0;
+        if (!this->collectibleEmotes_->empty())
+        {
+            this->collectibleEmotes_ = EMPTY_EMOTE_MAP;
+            this->collectibleEmotesChanged.invoke();
+        }
+        return;
+    }
+
+    if (this->collectibleUserID_ != userID)
+    {
+        this->collectibleUserID_ = userID;
+        if (!this->collectibleEmotes_->empty())
+        {
+            this->collectibleEmotes_ = EMPTY_EMOTE_MAP;
+            this->collectibleEmotesChanged.invoke();
+        }
+    }
+
+    KickApi::privateEmotesInChannel(
+        u"kick"_s, authToken,
+        [self = QPointer(this), requestID](
+            const ExpectedStr<std::vector<KickPrivateEmoteSetInfo>> &res) {
+            if (!self || requestID != self->collectibleRequestId_)
+            {
+                return;
+            }
+            if (!res)
+            {
+                qCWarning(chatterinoKick)
+                    << "Failed to fetch account collectible emotes:" << res.error();
+                return;
+            }
+
+            auto emotes = std::make_shared<EmoteMap>();
+            for (const auto &[id, name] : KickEmotes::verifiedCollectibles)
+            {
+                auto emote = KickEmotes::emoteForID(id, name);
+                (*emotes)[emote->name] = std::move(emote);
+            }
+            for (const auto &set : *res)
+            {
+                for (const auto &emoteInfo : set.emotes)
+                {
+                    if (!KickEmotes::isCollectible(emoteInfo.name))
+                    {
+                        continue;
+                    }
+                    auto emote = KickEmotes::emoteForID(
+                        QString::number(emoteInfo.emoteID), emoteInfo.name);
+                    (*emotes)[emote->name] = std::move(emote);
+                }
+            }
+            self->collectibleEmotes_ = std::move(emotes);
+            self->collectibleEmotesChanged.invoke();
+            qCDebug(chatterinoKick)
+                << "Loaded" << self->collectibleEmotes_->size()
+                << "account collectible emotes";
+        });
 }
 
 void KickChatServer::loadGlobalEmotesIfNeeded()

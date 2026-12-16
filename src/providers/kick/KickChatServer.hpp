@@ -15,6 +15,7 @@
 namespace chatterino {
 
 class BoostJsonObject;
+class KickAccount;
 class KickLiveUpdates;
 class SeventvEventAPI;
 
@@ -59,6 +60,8 @@ public:
     }
 
     std::shared_ptr<const EmoteMap> globalEmotes() const;
+    std::shared_ptr<const EmoteMap> collectibleEmotes() const;
+    pajlada::Signals::NoArgSignal collectibleEmotesChanged;
 
 private:
     void registerRoomID(uint64_t roomID, uint64_t channelID,
@@ -88,6 +91,7 @@ private:
     void onKnownIgnoredMessage(KickChannel *channel, BoostJsonObject data);
 
     void loadGlobalEmotesIfNeeded();
+    void loadCollectibleEmotes();
 
     boost::unordered_flat_map<uint64_t, std::weak_ptr<KickChannel>>
         channelsByRoomID;
@@ -105,6 +109,10 @@ private:
 
     std::shared_ptr<const EmoteMap> globalEmotes_;
     bool loadingGlobalEmotes_ = false;
+    std::shared_ptr<const EmoteMap> collectibleEmotes_ = EMPTY_EMOTE_MAP;
+    uint64_t collectibleRequestId_ = 0;
+    uint64_t collectibleUserID_ = 0;
+    KickAccount *collectibleAccountConnected_ = nullptr;
 
     friend class ChatServerListener;
     friend KickChannel;

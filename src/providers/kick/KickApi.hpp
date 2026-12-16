@@ -135,6 +135,9 @@ public:
     static void privateEmotesInChannel(
         const QString &username,
         Callback<std::vector<KickPrivateEmoteSetInfo>> cb);
+    static void privateEmotesInChannel(
+        const QString &username, const QString &authToken,
+        Callback<std::vector<KickPrivateEmoteSetInfo>> cb);
 
     static void privateChannelHistory(uint64_t channelID,
                                       Callback<BoostJsonObject> cb);

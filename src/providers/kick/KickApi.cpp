@@ -83,11 +83,17 @@ void callDeserialize(auto &&cb, BoostJsonValue data)
 }
 
 template <typename T>
-void getJsonNoAuth(
-    const QString &url,
+void getJsonWithToken(
+    const QString &url, const QString &authToken,
     std::function<void(Expected<T, std::pair<unsigned, QString>>)> cb)
 {
-    NetworkRequest(url)
+    auto request = NetworkRequest(url);
+    if (!authToken.isEmpty())
+    {
+        request = std::move(request).header("Authorization"_ba,
+                                           "Bearer "_ba + authToken);
+    }
+    std::move(request)
         .onError([cb](const NetworkResult &res) {
             cb(makeUnexpected(
                 std::pair(res.status().value_or(0), res.formatError())));
@@ -124,6 +130,14 @@ void getJsonNoAuth(
                 ref);
         })
         .execute();
+}
+
+template <typename T>
+void getJsonNoAuth(
+    const QString &url,
+    std::function<void(Expected<T, std::pair<unsigned, QString>>)> cb)
+{
+    getJsonWithToken<T>(url, {}, std::move(cb));
 }
 
 QString makePublicV1Url(QStringView endpoint)
@@ -364,6 +378,23 @@ void KickApi::privateEmotesInChannel(
     const QString &username, Callback<std::vector<KickPrivateEmoteSetInfo>> cb)
 {
     autoSlugify(u"https://kick.com/emotes"_s, std::move(cb), username);
+}
+
+void KickApi::privateEmotesInChannel(
+    const QString &username, const QString &authToken,
+    Callback<std::vector<KickPrivateEmoteSetInfo>> cb)
+{
+    getJsonWithToken<std::vector<KickPrivateEmoteSetInfo>>(
+        u"https://kick.com/emotes/" % username,
+        authToken,
+        [cb = std::move(cb)](auto res) {
+            if (!res)
+            {
+                cb(makeUnexpected(std::move(res.error().second)));
+                return;
+            }
+            cb(std::move(*res));
+        });
 }
 
 void KickApi::privateChannelHistory(uint64_t channelID,

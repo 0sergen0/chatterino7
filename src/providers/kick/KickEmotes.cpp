@@ -45,4 +45,9 @@ EmotePtr KickEmotes::emoteForID(QStringView id, QStringView name)
     return emote;
 }
 
+bool KickEmotes::isCollectible(QStringView name)
+{
+    return name.startsWith(u"collectibles", Qt::CaseInsensitive);
+}
+
 }  // namespace chatterino

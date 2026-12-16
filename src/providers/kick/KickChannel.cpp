@@ -764,17 +764,19 @@ QString KickChannel::prepareMessage(const QString &message) const
         }
         else
         {
+            auto collectibles =
+                getApp()->getKickChatServer()->collectibleEmotes();
             auto collectible = std::ranges::find_if(
-                KickEmotes::collectibles, [word](const auto &entry) {
-                    return entry.second.compare(word,
-                                                Qt::CaseInsensitive) == 0;
+                *collectibles, [word](const auto &entry) {
+                    return entry.second->name.string.compare(
+                               word, Qt::CaseInsensitive) == 0;
                 });
-            if (collectible == KickEmotes::collectibles.end())
+            if (collectible == collectibles->end())
             {
                 continue;
             }
-            emoteID = collectible->first;
-            emoteName = collectible->second;
+            emoteID = collectible->second->id.string;
+            emoteName = collectible->second->name.string;
         }
 
         if (lastEnd)

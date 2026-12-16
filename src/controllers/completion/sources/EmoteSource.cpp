@@ -152,9 +152,9 @@ void EmoteSource::initializeFromChannel(const Channel *channel)
         addEmotes(emotes, *getApp()->getKickChatServer()->globalEmotes(),
                   "Kick Emote");
 
-        for (const auto &[id, name] : KickEmotes::collectibles)
+        for (const auto &[name, emote] :
+             *getApp()->getKickChatServer()->collectibleEmotes())
         {
-            auto emote = KickEmotes::emoteForID(id, name);
             emotes.push_back({.emote = emote,
                               .searchName = emote->name.string,
                               .tabCompletionName = emote->name.string,

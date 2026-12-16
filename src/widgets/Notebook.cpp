@@ -193,6 +193,7 @@ void Notebook::removePage(QWidget *page)
     }
 
     this->tabHistory_.removePage(page);
+    this->unavailablePages_.erase(page);
 
     // Remove page and delete resources
     this->items_[removingIndex].page->deleteLater();
@@ -201,6 +202,20 @@ void Notebook::removePage(QWidget *page)
 
     this->performLayout(true);
     this->afterPageRemoved();
+}
+
+void Notebook::setPageAvailable(QWidget *page, bool available)
+{
+    if (available)
+    {
+        this->unavailablePages_.erase(page);
+    }
+    else
+    {
+        this->unavailablePages_.insert(page);
+    }
+    this->performLayout();
+    this->updateTabVisibility();
 }
 
 void Notebook::duplicatePage(QWidget *page)
@@ -1380,6 +1395,11 @@ void Notebook::setTabVisibilityFilter(TabVisibilityFilter filter)
 
 bool Notebook::shouldShowTab(const NotebookTab *tab) const
 {
+    if (this->unavailablePages_.contains(tab->page))
+    {
+        return false;
+    }
+
     if (!this->showTabs_)
     {
         return false;
