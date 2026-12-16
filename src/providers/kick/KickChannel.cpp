@@ -766,8 +766,8 @@ QString KickChannel::prepareMessage(const QString &message) const
         {
             auto collectibles =
                 getApp()->getKickChatServer()->collectibleEmotes();
-            auto collectible = std::ranges::find_if(
-                *collectibles, [word](const auto &entry) {
+            auto collectible =
+                std::ranges::find_if(*collectibles, [word](const auto &entry) {
                     return entry.second->name.string.compare(
                                word, Qt::CaseInsensitive) == 0;
                 });

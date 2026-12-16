@@ -91,7 +91,7 @@ void getJsonWithToken(
     if (!authToken.isEmpty())
     {
         request = std::move(request).header("Authorization"_ba,
-                                           "Bearer "_ba + authToken);
+                                            "Bearer "_ba + authToken);
     }
     std::move(request)
         .onError([cb](const NetworkResult &res) {
@@ -385,8 +385,7 @@ void KickApi::privateEmotesInChannel(
     Callback<std::vector<KickPrivateEmoteSetInfo>> cb)
 {
     getJsonWithToken<std::vector<KickPrivateEmoteSetInfo>>(
-        u"https://kick.com/emotes/" % username,
-        authToken,
+        u"https://kick.com/emotes/" % username, authToken,
         [cb = std::move(cb)](auto res) {
             if (!res)
             {

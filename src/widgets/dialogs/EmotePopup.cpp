@@ -152,13 +152,12 @@ auto makeKickCollectiblesMessage(const EmoteMap &collectibles)
     builder->flags.set(MessageFlag::DisableCompactEmotes);
     for (const auto &[name, emote] : collectibles)
     {
-        auto token = u"[emote:" % emote->id.string % u":" %
-                     emote->name.string % u"]";
+        auto token =
+            u"[emote:" % emote->id.string % u":" % emote->name.string % u"]";
         builder
             .emplace<EmoteElement>(
-                emote,
-                MessageElementFlags{MessageElementFlag::AlwaysShow,
-                                    MessageElementFlag::Emote})
+                emote, MessageElementFlags{MessageElementFlag::AlwaysShow,
+                                           MessageElementFlag::Emote})
             ->setLink(Link(Link::InsertText, token));
     }
     return builder.release();

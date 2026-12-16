@@ -46,7 +46,8 @@ std::shared_ptr<const chatterino::EmoteMap> verifiedCollectibles()
 {
     static const auto emotes = [] {
         auto result = std::make_shared<chatterino::EmoteMap>();
-        for (const auto &[id, name] : chatterino::KickEmotes::verifiedCollectibles)
+        for (const auto &[id, name] :
+             chatterino::KickEmotes::verifiedCollectibles)
         {
             auto emote = chatterino::KickEmotes::emoteForID(id, name);
             (*result)[emote->name] = std::move(emote);
@@ -71,8 +72,9 @@ void KickChatServer::initialize()
 {
     this->initializeSeventvEventApi(getApp()->getSeventvEventAPI());
     this->signalHolder_.managedConnect(
-        getApp()->getAccounts()->kick.currentUserChanged,
-        [this] { this->loadCollectibleEmotes(); });
+        getApp()->getAccounts()->kick.currentUserChanged, [this] {
+            this->loadCollectibleEmotes();
+        });
     this->loadCollectibleEmotes();
 }
 
@@ -536,12 +538,12 @@ void KickChatServer::loadCollectibleEmotes()
     if (account && this->collectibleAccountConnected_ != account.get())
     {
         this->collectibleAccountConnected_ = account.get();
-        this->signalHolder_.managedConnect(account->authUpdated,
-                                           [this] {
-                                               this->loadCollectibleEmotes();
-                                           });
+        this->signalHolder_.managedConnect(account->authUpdated, [this] {
+            this->loadCollectibleEmotes();
+        });
     }
-    const auto userID = account && !account->isAnonymous() ? account->userID() : 0;
+    const auto userID =
+        account && !account->isAnonymous() ? account->userID() : 0;
     const auto authToken = account ? account->authToken() : QString{};
 
     if (userID == 0 || authToken.isEmpty())
@@ -576,7 +578,8 @@ void KickChatServer::loadCollectibleEmotes()
             if (!res)
             {
                 qCWarning(chatterinoKick)
-                    << "Failed to fetch account collectible emotes:" << res.error();
+                    << "Failed to fetch account collectible emotes:"
+                    << res.error();
                 return;
             }
 

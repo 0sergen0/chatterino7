@@ -493,9 +493,10 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
     postToThread([=] {
         if (!name.isEmpty())
         {
-            auto channel = type == u"kick"_s
-                               ? getApp()->getKickChatServer()->getOrCreate(name)
-                               : getApp()->getTwitch()->getOrAddChannel(name);
+            auto channel =
+                type == u"kick"_s
+                    ? getApp()->getKickChatServer()->getOrCreate(name)
+                    : getApp()->getTwitch()->getOrAddChannel(name);
             if (getApp()->getTwitch()->getWatchingChannel().get() != channel)
             {
                 getApp()->getTwitch()->setWatchingChannel(channel);
@@ -508,11 +509,10 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
             auto *window = AttachedWindow::getForeground(args);
             if (!name.isEmpty())
             {
-                window->setChannel(type == u"kick"_s
-                                       ? getApp()->getKickChatServer()
-                                             ->getOrCreate(name)
-                                       : getApp()->getTwitch()
-                                             ->getOrAddChannel(name));
+                window->setChannel(
+                    type == u"kick"_s
+                        ? getApp()->getKickChatServer()->getOrCreate(name)
+                        : getApp()->getTwitch()->getOrAddChannel(name));
             }
 #endif
         }

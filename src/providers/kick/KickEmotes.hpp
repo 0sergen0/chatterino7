@@ -1,10 +1,11 @@
 #pragma once
 
-#include <array>
-#include <QStringView>
-#include <utility>
-
 #include "messages/Emote.hpp"
+
+#include <QStringView>
+
+#include <array>
+#include <utility>
 
 namespace chatterino {
 

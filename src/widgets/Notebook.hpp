@@ -15,11 +15,10 @@
 #include <QMessageBox>
 #include <QWidget>
 
-#include <unordered_set>
-
 #include <functional>
 #include <optional>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
 namespace chatterino {
