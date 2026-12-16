@@ -14,6 +14,7 @@
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/kick/KickEmotes.hpp"
 #include "providers/seventv/SeventvEmotes.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
@@ -150,6 +151,17 @@ void EmoteSource::initializeFromChannel(const Channel *channel)
         addEmotes(emotes, *kickChannel->seventvEmotes(), "Channel 7TV");
         addEmotes(emotes, *getApp()->getKickChatServer()->globalEmotes(),
                   "Kick Emote");
+
+        for (const auto &[id, name] : KickEmotes::collectibles)
+        {
+            auto emote = KickEmotes::emoteForID(id, name);
+            emotes.push_back({.emote = emote,
+                              .searchName = emote->name.string,
+                              .tabCompletionName = emote->name.string,
+                              .displayName = emote->name.string,
+                              .providerName = "Kick Collectible",
+                              .isEmoji = false});
+        }
     }
 
     if (channel->isTwitchOrKickChannel())

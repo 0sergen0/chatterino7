@@ -16,6 +16,7 @@
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/kick/KickEmotes.hpp"
 #include "providers/kick/KickLiveUpdates.hpp"
 #include "providers/kick/KickMessageBuilder.hpp"
 #include "providers/seventv/eventapi/Dispatch.hpp"
@@ -754,9 +755,26 @@ QString KickChannel::prepareMessage(const QString &message) const
     {
         EmoteName emote{word.toString()};  // FIXME: get rid of this
         auto it = globalEmotes->find(emote);
-        if (it == globalEmotes->end())
+        QStringView emoteID;
+        QStringView emoteName;
+        if (it != globalEmotes->end())
         {
-            continue;
+            emoteID = it->second->id.string;
+            emoteName = it->second->name.string;
+        }
+        else
+        {
+            auto collectible = std::ranges::find_if(
+                KickEmotes::collectibles, [word](const auto &entry) {
+                    return entry.second.compare(word,
+                                                Qt::CaseInsensitive) == 0;
+                });
+            if (collectible == KickEmotes::collectibles.end())
+            {
+                continue;
+            }
+            emoteID = collectible->first;
+            emoteName = collectible->second;
         }
 
         if (lastEnd)
@@ -770,9 +788,9 @@ QString KickChannel::prepareMessage(const QString &message) const
 
         lastEnd = word.end();
         outMessage += u"[emote:";
-        outMessage += it->second->id.string;
+        outMessage += emoteID;
         outMessage += ':';
-        outMessage += it->second->name.string;
+        outMessage += emoteName;
         outMessage += ']';
     }
 

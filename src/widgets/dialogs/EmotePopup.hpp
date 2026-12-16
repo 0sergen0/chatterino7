@@ -43,6 +43,7 @@ private:
     ChannelView *subEmotesView_{};
     ChannelView *viewEmojis_{};
     ChannelView *favouritesView_{};
+    ChannelView *collectiblesView_{};
     /**
      * @brief Visible only when the user has specified a search query into the `search_` input.
      * Otherwise the `notebook_` and all other views are visible.

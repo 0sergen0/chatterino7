@@ -21,6 +21,7 @@
 #include "providers/ffz/FfzEmotes.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChatServer.hpp"
+#include "providers/kick/KickEmotes.hpp"
 #include "providers/seventv/SeventvEmotes.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
@@ -141,6 +142,27 @@ auto makeEmoteMessageSorted(const std::vector<EmotePtr> &emotes,
             ->setLink(Link(Link::InsertText, emote->name.string));
     }
 
+    return builder.release();
+}
+
+auto makeKickCollectiblesMessage()
+{
+    // These are Kick emotes whose IDs and names have been confirmed from
+    // Kick chat messages. Keep the send token on the link: inserting the
+    // display name alone would not send a native Kick emote.
+    MessageBuilder builder;
+    builder->flags.set(MessageFlag::Centered);
+    builder->flags.set(MessageFlag::DisableCompactEmotes);
+    for (const auto &[id, name] : KickEmotes::collectibles)
+    {
+        auto token = u"[emote:" % id % u":" % name % u"]";
+        builder
+            .emplace<EmoteElement>(
+                KickEmotes::emoteForID(id, name),
+                MessageElementFlags{MessageElementFlag::AlwaysShow,
+                                    MessageElementFlag::Emote})
+            ->setLink(Link(Link::InsertText, token));
+    }
     return builder.release();
 }
 
@@ -438,6 +460,12 @@ EmotePopup::EmotePopup(QWidget *parent)
                           Qt::KeyboardModifiers modifiers) {
         if (modifiers.testFlag(Qt::KeyboardModifier::ControlModifier))
         {
+            if (this->collectiblesView_ == this->notebook_->getSelectedPage())
+            {
+                // Collectibles use an ID token rather than the displayed
+                // name; they are not regular favourite emotes.
+                return;
+            }
             if (hoveredElement == nullptr)
             {
                 return;
@@ -579,6 +607,10 @@ EmotePopup::EmotePopup(QWidget *parent)
     this->channelEmotesView_ = makeView("Channel");
     this->globalEmotesView_ = makeView("Global");
     this->viewEmojis_ = makeView("Emojis");
+    this->collectiblesView_ = makeView("Collectibles");
+    auto collectiblesChannel = this->collectiblesView_->underlyingChannel();
+    collectiblesChannel->addMessage(makeKickCollectiblesMessage(),
+                                    MessageContext::Original);
 
     this->notebook_->select(this->subEmotesView_);
 
