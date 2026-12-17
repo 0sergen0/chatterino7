@@ -40,6 +40,8 @@ using namespace chatterino;
 using namespace chatterino::literals;
 
 const QString EXTENSION_ID = u"glknmaideaikkmemifbfkhnomoknepka"_s;
+// Derived from the public manifest key in 0sergen0/chatterino-browser-ext.
+const QString FORK_EXTENSION_ID = u"ebdoilagpiiiopljofmcoeieeclgdnnl"_s;
 constexpr const size_t MESSAGE_SIZE = 1024;
 
 struct Config {
@@ -133,7 +135,9 @@ QJsonDocument buildChromeManifest(const QStringList &extensionIDs)
 {
     auto obj = buildBaseDocument();
     QJsonArray allowedOriginsArr = {
-        u"chrome-extension://%1/"_s.arg(EXTENSION_ID)};
+        u"chrome-extension://%1/"_s.arg(EXTENSION_ID),
+        u"chrome-extension://%1/"_s.arg(FORK_EXTENSION_ID),
+    };
 
     for (const auto &id : extensionIDs)
     {
