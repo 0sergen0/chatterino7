@@ -494,13 +494,22 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
         return;
     }
 
-    postToThread([=] {
+    postToThread([=, &parent = this->parent_] {
+        if (type == u"kick"_s)
+        {
+            if (!name.isEmpty())
+            {
+                parent.selectKickWatchingChannel(name);
+            }
+            return;
+        }
+
+        parent.kickChannelResolved_ = pajlada::Signals::ScopedConnection{};
+        parent.pendingKickChannel_.reset();
+
         if (!name.isEmpty())
         {
-            auto channel =
-                type == u"kick"_s
-                    ? getApp()->getKickChatServer()->getOrCreate(name)
-                    : getApp()->getTwitch()->getOrAddChannel(name);
+            auto channel = getApp()->getTwitch()->getOrAddChannel(name);
             if (getApp()->getTwitch()->getWatchingChannel().get() != channel)
             {
                 getApp()->getTwitch()->setWatchingChannel(channel);
@@ -514,13 +523,42 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
             if (!name.isEmpty())
             {
                 window->setChannel(
-                    type == u"kick"_s
-                        ? getApp()->getKickChatServer()->getOrCreate(name)
-                        : getApp()->getTwitch()->getOrAddChannel(name));
+                    getApp()->getTwitch()->getOrAddChannel(name));
             }
 #endif
         }
     });
+}
+
+void NativeMessagingServer::selectKickWatchingChannel(const QString &name)
+{
+    assertInGuiThread();
+
+    auto channel = std::static_pointer_cast<KickChannel>(
+        getApp()->getKickChatServer()->getOrCreate(name));
+    this->kickChannelResolved_ = pajlada::Signals::ScopedConnection{};
+    if (channel->channelID() != 0)
+    {
+        this->pendingKickChannel_.reset();
+        auto *twitch = getApp()->getTwitch();
+        if (twitch->getWatchingChannel().get() != channel)
+        {
+            twitch->setWatchingChannel(channel);
+        }
+        return;
+    }
+
+    // Kick also uses single-segment URLs for pages without a chat.
+    // Wait for the channel lookup before replacing the current Watching chat.
+    this->pendingKickChannel_ = std::move(channel);
+    this->kickChannelResolved_ =
+        this->pendingKickChannel_->userIDChanged.connect([this] {
+            if (this->pendingKickChannel_->channelID() != 0)
+            {
+                getApp()->getTwitch()->setWatchingChannel(
+                    this->pendingKickChannel_);
+            }
+        });
 }
 
 void NativeMessagingServer::ReceiverThread::handleDetach(

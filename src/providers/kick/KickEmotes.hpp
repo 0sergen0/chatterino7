@@ -12,7 +12,7 @@ namespace chatterino {
 class KickEmotes
 {
 public:
-    static constexpr std::array<std::pair<QStringView, QStringView>, 142>
+    static constexpr std::array<std::pair<QStringView, QStringView>, 143>
         verifiedCollectibles{{
             {u"5747849", u"collectibles4Weird"},
             {u"5748042", u"collectiblesAAAA"},
@@ -119,6 +119,7 @@ public:
             {u"5747938", u"collectiblesWaiting"},
             {u"5748022", u"collectiblesWidePeepoVibey"},
             {u"5747939", u"collectiblesWokege"},
+            {u"6550078", u"collectiblesXmasClap"},
             {u"5747941", u"collectiblesYEP"},
             {u"5748109", u"collectiblescatJAM"},
             {u"5747877", u"collectiblesdamn"},

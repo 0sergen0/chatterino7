@@ -7,6 +7,7 @@
 #include "common/Atomic.hpp"
 #include "util/Expected.hpp"
 
+#include <pajlada/signals/signalholder.hpp>
 #include <QString>
 #include <QThread>
 
@@ -33,6 +34,7 @@ namespace chatterino {
 class Application;
 class Paths;
 class Channel;
+class KickChannel;
 class Modes;
 
 using ChannelPtr = std::shared_ptr<Channel>;
@@ -82,7 +84,11 @@ private:
     void syncChannels(const QJsonArray &twitchChannels,
                       const QJsonArray &kickChannels);
 
+    void selectKickWatchingChannel(const QString &name);
+
     ReceiverThread *thread;
+    std::shared_ptr<KickChannel> pendingKickChannel_;
+    pajlada::Signals::ScopedConnection kickChannelResolved_;
 
     /// This vector contains all channels that are open the user's browser.
     /// These channels are joined to be able to switch channels more quickly.

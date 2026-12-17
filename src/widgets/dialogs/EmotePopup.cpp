@@ -145,24 +145,6 @@ auto makeEmoteMessageSorted(const std::vector<EmotePtr> &emotes,
     return builder.release();
 }
 
-auto makeKickCollectiblesMessage(const EmoteMap &collectibles)
-{
-    MessageBuilder builder;
-    builder->flags.set(MessageFlag::Centered);
-    builder->flags.set(MessageFlag::DisableCompactEmotes);
-    for (const auto &[name, emote] : collectibles)
-    {
-        auto token =
-            u"[emote:" % emote->id.string % u":" % emote->name.string % u"]";
-        builder
-            .emplace<EmoteElement>(
-                emote, MessageElementFlags{MessageElementFlag::AlwaysShow,
-                                           MessageElementFlag::Emote})
-            ->setLink(Link(Link::InsertText, token));
-    }
-    return builder.release();
-}
-
 auto makeEmoteMessage(std::vector<EmotePtr> emotes, const QString &emptyText)
 {
     std::sort(emotes.begin(), emotes.end(), [](const auto &l, const auto &r) {
@@ -459,8 +441,7 @@ EmotePopup::EmotePopup(QWidget *parent)
         {
             if (this->collectiblesView_ == this->notebook_->getSelectedPage())
             {
-                // Collectibles use an ID token rather than the displayed
-                // name; they are not regular favourite emotes.
+                // Collectibles have their own tab.
                 return;
             }
             if (hoveredElement == nullptr)
@@ -608,12 +589,16 @@ EmotePopup::EmotePopup(QWidget *parent)
     this->collectiblesView_->setChannel(
         std::make_shared<Channel>("", Channel::Type::None));
     auto collectiblesChannel = this->collectiblesView_->underlyingChannel();
-    auto reloadCollectibles = [collectiblesChannel] {
+    auto reloadCollectibles = [this, collectiblesChannel] {
         collectiblesChannel->clearMessages();
         collectiblesChannel->addMessage(
-            makeKickCollectiblesMessage(
+            makeEmoteMessage(
                 *getApp()->getKickChatServer()->collectibleEmotes()),
             MessageContext::Original);
+        if (this->kickChannel_ && !this->search_->text().isEmpty())
+        {
+            this->filterEmotes(this->search_->text());
+        }
     };
     reloadCollectibles();
     this->signalHolder_.managedConnect(
@@ -770,6 +755,7 @@ void EmotePopup::loadChannel(ChannelPtr channel)
         std::make_shared<Channel>("", Channel::Type::None));
 
     this->reloadEmotes();
+    this->filterEmotes(this->search_->text());
 }
 
 void EmotePopup::addFavouriteEmoji(const QString &shortCode)
@@ -1086,6 +1072,14 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         if (!globalEmotes.empty())
         {
             addEmotes(*searchChannel, std::move(globalEmotes), "Kick");
+        }
+
+        auto collectibles =
+            filterEmoteMap(searchWord, tags,
+                           *getApp()->getKickChatServer()->collectibleEmotes());
+        if (!collectibles.empty())
+        {
+            addEmotes(*searchChannel, std::move(collectibles), "Collectibles");
         }
     }
 
