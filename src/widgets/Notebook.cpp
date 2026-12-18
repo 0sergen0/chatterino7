@@ -14,6 +14,7 @@
 #include "singletons/StreamerMode.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
+#include "util/MultiChannel.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/InitUpdateButton.hpp"
 #include "widgets/buttons/PixmapButton.hpp"
@@ -46,36 +47,51 @@ namespace chatterino {
 
 namespace {
 
-QColor tabPlatformColor(QWidget *page)
+enum class TabPlatform { None, Twitch, Kick, Mixed };
+
+TabPlatform tabPlatform(QWidget *page)
 {
     const auto *container = dynamic_cast<const SplitContainer *>(page);
+    TabPlatform result = TabPlatform::None;
     if (!container)
     {
-        return {};
+        return result;
     }
-
-    QColor color;
     for (const auto *split : container->getSplits())
     {
-        const auto type = split->getChannel()->getType();
-        QColor splitColor;
-        if (type == Channel::Type::Twitch)
+        auto channel = split->getChannel();
+        TabPlatform kind = TabPlatform::None;
+        if (auto *multi = dynamic_cast<MultiChannel *>(channel.get()))
         {
-            splitColor = QColor(145, 70, 255);  // Twitch Purple
+            for (const auto &child : multi->channels())
+            {
+                auto platform = child.platform == MultiChannel::Platform::Twitch
+                                    ? TabPlatform::Twitch
+                                    : TabPlatform::Kick;
+                if (kind != TabPlatform::None && kind != platform)
+                {
+                    kind = TabPlatform::Mixed;
+                    break;
+                }
+                kind = platform;
+            }
         }
-        else if (type == Channel::Type::Kick)
+        else if (channel->getType() == Channel::Type::Twitch)
         {
-            splitColor = QColor(83, 252, 24);  // Kick Green
+            kind = TabPlatform::Twitch;
         }
-
-        if (!splitColor.isValid() || (color.isValid() && color != splitColor))
+        else if (channel->getType() == Channel::Type::Kick)
         {
-            // A mixed-platform or special-purpose tab has no single color.
-            return {};
+            kind = TabPlatform::Kick;
         }
-        color = splitColor;
+        if (kind == TabPlatform::None ||
+            (result != TabPlatform::None && result != kind))
+        {
+            return TabPlatform::None;
+        }
+        result = kind;
     }
-    return color;
+    return result;
 }
 
 }  // namespace
@@ -156,23 +172,32 @@ protected:
             // A faint, wider glow under a narrow brand-colored outline.
             painter.save();
             painter.setClipRect(group.bounds.translated(-this->pos()));
-            auto glow = group.color;
-            glow.setAlpha(24);
-            painter.setPen(QPen(glow, 5.5 * scale));
-            painter.drawPath(outline);
-            glow.setAlpha(48);
-            painter.setPen(QPen(glow, 3.0 * scale));
-            painter.drawPath(outline);
-            glow.setAlpha(220);
-            painter.setPen(QPen(glow, 1.2 * scale));
-            painter.drawPath(outline);
+            auto drawStroke = [&](int alpha, qreal width) {
+                QColor twitch(145, 70, 255, alpha);
+                QColor kick(83, 252, 24, alpha);
+                QBrush brush(group.platform == TabPlatform::Kick ? kick
+                                                                 : twitch);
+                if (group.platform == TabPlatform::Mixed)
+                {
+                    const auto rect = outline.boundingRect();
+                    QLinearGradient gradient(rect.left(), 0, rect.right(), 0);
+                    gradient.setColorAt(0.42, twitch);
+                    gradient.setColorAt(0.58, kick);
+                    brush = QBrush(gradient);
+                }
+                painter.setPen(QPen(brush, width * scale));
+                painter.drawPath(outline);
+            };
+            drawStroke(24, 5.5);
+            drawStroke(48, 3.0);
+            drawStroke(220, 1.2);
             painter.restore();
         }
     }
 
 private:
     struct Group {
-        QColor color;
+        TabPlatform platform = TabPlatform::None;
         QRect bounds;
         std::vector<const NotebookTab *> tabs;
     };
@@ -215,7 +240,7 @@ private:
                 continue;
             }
 
-            const auto color = tabPlatformColor(item.page);
+            const auto platform = tabPlatform(item.page);
             const auto bounds = item.tab->geometry();
             const int gap = horizontal
                                 ? bounds.left() - current.bounds.right() - 1
@@ -225,21 +250,24 @@ private:
                                  bounds.height() == current.bounds.height()
                            : bounds.left() == current.bounds.left() &&
                                  bounds.width() == current.bounds.width();
-            if (color.isValid() && color == current.color && sameLine &&
-                gap >= 0 && gap <= spacing)
+            if (platform != TabPlatform::None &&
+                platform != TabPlatform::Mixed &&
+                platform == current.platform && sameLine && gap >= 0 &&
+                gap <= spacing)
             {
                 current.bounds = current.bounds.united(bounds);
                 current.tabs.push_back(item.tab);
                 continue;
             }
 
-            if (current.color.isValid())
+            if (current.platform != TabPlatform::None)
             {
                 groups.push_back(std::move(current));
             }
-            current = {.color = color, .bounds = bounds, .tabs = {item.tab}};
+            current = {
+                .platform = platform, .bounds = bounds, .tabs = {item.tab}};
         }
-        if (current.color.isValid())
+        if (current.platform != TabPlatform::None)
         {
             groups.push_back(std::move(current));
         }

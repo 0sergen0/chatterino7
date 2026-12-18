@@ -55,6 +55,8 @@ public:
     size_t activeChannelIndex() const;
     void setActiveChannelIndex(size_t index);
 
+    std::optional<size_t> otherPlatformIndex() const;
+
     bool isEmpty() const override;
 
     bool canSendMessage() const override;
@@ -81,9 +83,10 @@ private:
     QString computedName;
     std::vector<ChildChannel> channels_;
     size_t activeChannel_ = 0;
+    std::optional<size_t> previousPlatformChannel_;
 
     MultiChannelIndicatorMode indicatorMode_ =
-        MultiChannelIndicatorMode::PlatformBadgeIfUnselected;
+        MultiChannelIndicatorMode::PlatformBadgeAlways;
 };
 
 bool platformMatches(MessagePlatform lhs, MultiChannel::Platform rhs) noexcept;

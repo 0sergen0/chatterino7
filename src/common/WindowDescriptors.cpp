@@ -141,7 +141,7 @@ SplitDescriptor SplitDescriptor::loadFromJSON(const QJsonObject &root)
         auto modeStr = data["indicatorMode"].toString();
         descriptor.mcIndicator =
             qmagicenum::enumCast<MultiChannelIndicatorMode>(modeStr).value_or(
-                MultiChannelIndicatorMode::PlatformBadgeIfUnselected);
+                MultiChannelIndicatorMode::PlatformBadgeAlways);
         descriptor.mcIndex = static_cast<uint32_t>(data["activeIndex"].toInt());
     }
 

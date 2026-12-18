@@ -20,6 +20,7 @@
 #include <memory>
 
 class QMimeData;
+class QToolButton;
 
 namespace chatterino {
 
@@ -129,6 +130,8 @@ protected:
     void onCursorPositionChanged();
     void onTextChanged();
     void updateEmoteButton();
+    void updatePlatformButton();
+    std::shared_ptr<Channel> messageChannel() const;
     void updateCompletionPopup();
     void showCompletionPopup(const QString &text, CompletionKind kind);
     void hideCompletionPopup();
@@ -176,6 +179,7 @@ protected:
         QLabel *textEditLength;
         LabelButton *sendButton;
         QLabel *sendWaitStatus;
+        QToolButton *platformButton;
         SvgButton *emoteButton;
         QWidget *historySearchWrap;
         QLineEdit *historySearchInput;

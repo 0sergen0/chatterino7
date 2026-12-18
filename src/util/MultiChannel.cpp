@@ -225,8 +225,34 @@ void MultiChannel::setActiveChannelIndex(size_t index)
     {
         return;
     }
-    this->activeChannel_ = std::clamp<size_t>(index, 0, this->channels_.size());
+    if (index >= this->channels_.size())
+    {
+        return;
+    }
+    if (const auto *active = this->activeChannel();
+        active && active->platform != this->channels_[index].platform)
+    {
+        this->previousPlatformChannel_ = this->activeChannel_;
+    }
+    this->activeChannel_ = index;
     this->activeChannelChanged.invoke();
+}
+
+std::optional<size_t> MultiChannel::otherPlatformIndex() const
+{
+    if (this->previousPlatformChannel_)
+    {
+        return this->previousPlatformChannel_;
+    }
+    const auto *active = this->activeChannel();
+    for (size_t i = 0; active && i < this->channels_.size(); ++i)
+    {
+        if (this->channels_[i].platform != active->platform)
+        {
+            return i;
+        }
+    }
+    return std::nullopt;
 }
 
 bool MultiChannel::isEmpty() const

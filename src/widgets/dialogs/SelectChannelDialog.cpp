@@ -382,7 +382,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                                            v(Mode::PlatformBadgeAlways));
             ui.multiIndicatorMode->addItem("Channel name",
                                            v(Mode::ChannelName));
-            ui.multiIndicatorMode->setCurrentIndex(1);
+            ui.multiIndicatorMode->setCurrentIndex(
+                ui.multiIndicatorMode->findData(v(Mode::PlatformBadgeAlways)));
         }
         layout->addWidget(ui.multiIndicatorMode);
 

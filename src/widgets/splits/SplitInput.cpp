@@ -45,6 +45,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <qwindow.h>
 
 #include <algorithm>
@@ -375,6 +376,24 @@ void SplitInput::initLayout()
         this->ui_.sendWaitStatus->setHidden(true);
         hbox->addWidget(this->ui_.sendWaitStatus);
 
+        auto *platform = new QToolButton(this);
+        this->ui_.platformButton = platform;
+        platform->setAutoRaise(true);
+        platform->setFocusPolicy(Qt::NoFocus);
+        hbox->addWidget(platform, 0, Qt::AlignRight);
+        connect(platform, &QToolButton::clicked, this, [this] {
+            auto channel = this->split_->getChannel();
+            auto *multi = dynamic_cast<MultiChannel *>(channel.get());
+            if (multi && !this->replyTarget_)
+            {
+                if (auto next = multi->otherPlatformIndex())
+                {
+                    multi->setActiveChannelIndex(*next);
+                    getApp()->getWindows()->forceLayoutChannelViews();
+                }
+            }
+        });
+
         this->ui_.emoteButton = new SvgButton(
             {
                 .dark = ":/buttons/emote.svg",
@@ -516,6 +535,9 @@ void SplitInput::updateEmoteButton()
 {
     auto scale = this->scale();
 
+    this->ui_.platformButton->setFixedSize(int(24 * scale), int(18 * scale));
+    this->ui_.platformButton->setIconSize(
+        QSize(int(16 * scale), int(16 * scale)));
     this->ui_.emoteButton->setFixedHeight(int(18 * scale));
     // Make button slightly wider so it's easier to click
     this->ui_.emoteButton->setFixedWidth(int(24 * scale));
@@ -565,15 +587,7 @@ void SplitInput::openEmotePopup()
 
 QString SplitInput::handleSendMessage(const std::vector<QString> &arguments)
 {
-    ChannelPtr c;
-    if (this->replyTarget_)
-    {
-        c = this->replyChannel_.lock();
-    }
-    if (!c)
-    {
-        c = this->split_->getSelectedChannel();
-    }
+    auto c = this->messageChannel();
     if (c == nullptr)
     {
         return "";
@@ -1709,6 +1723,7 @@ void SplitInput::setReply(MessagePtr target, std::weak_ptr<Channel> channel)
             this->clearReplyTarget();
         }
     }
+    this->updatePlatformButton();
 }
 
 void SplitInput::setPlaceholderText(const QString &text)
@@ -1732,6 +1747,7 @@ void SplitInput::clearReplyTarget()
 {
     this->ui_.textEdit->setIgnoredCompletionPrefix({});
     this->replyTarget_.reset();
+    this->updatePlatformButton();
     this->channelView_->clearReplyNavigationTarget();
     this->ui_.replyMessage->clearMessage();
     this->ui_.vbox->setSpacing(0);
@@ -2068,15 +2084,57 @@ void SplitInput::setSendWaitStatus(const QString &text) const
     }
 }
 
+ChannelPtr SplitInput::messageChannel() const
+{
+    if (this->replyTarget_)
+    {
+        if (auto channel = this->replyChannel_.lock())
+        {
+            return channel;
+        }
+    }
+    return this->split_->getSelectedChannel();
+}
+
+void SplitInput::updatePlatformButton()
+{
+    auto channel = this->messageChannel();
+    auto *button = this->ui_.platformButton;
+    if (!channel || !channel->isTwitchOrKickChannel())
+    {
+        button->hide();
+        return;
+    }
+    const bool twitch = channel->isTwitchChannel();
+    button->setIcon(QIcon(twitch ? ":/badges/platform-twitch-36.webp"
+                                 : ":/badges/platform-kick-36.webp"));
+    QString label =
+        (twitch ? u"Twitch"_s : u"Kick"_s) % u" – " % channel->getName();
+    auto *multi =
+        dynamic_cast<MultiChannel *>(this->split_->getChannel().get());
+    const bool switchable =
+        !this->replyTarget_ && multi && multi->otherPlatformIndex().has_value();
+    if (switchable)
+    {
+        label += twitch ? u" (switch to Kick)" : u" (switch to Twitch)";
+    }
+    button->setCursor(switchable ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    button->setToolTip(label);
+    button->setAccessibleName(label);
+    button->show();
+}
+
 void SplitInput::updateChannel()
 {
     this->channelConnections_.clear();
+    this->updatePlatformButton();
 
     auto channel = this->split_->getChannel();
     if (auto *multiChannel = dynamic_cast<MultiChannel *>(channel.get()))
     {
         this->channelConnections_.managedConnect(
             multiChannel->activeChannelChanged, [this] {
+                this->updatePlatformButton();
                 auto selected = this->split_->getSelectedChannel();
                 this->ui_.textEdit->setCompleter(
                     new QCompleter(selected->completionModel));
