@@ -531,6 +531,8 @@ bool NotebookTab::hasCustomTitle() const
 
 void NotebookTab::setDefaultTitle(const QString &title)
 {
+    // Watching or a renamed tab can change platform without changing its title.
+    this->notebook_->refreshTabOutlines();
     if (this->defaultTitle_ != title)
     {
         this->defaultTitle_ = title;
@@ -918,6 +920,12 @@ void NotebookTab::paintEvent(QPaintEvent *)
     auto *app = getApp();
     QPainter painter(this);
     float scale = this->scale();
+    const auto outline = this->notebook_->tabOutlineClipPath(this);
+    if (!outline.isEmpty())
+    {
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setClipPath(outline, Qt::IntersectClip);
+    }
 
     painter.setFont(app->getFonts()->getFont(FontStyle::UiTabs, scale));
     auto metrics = app->getFonts()->getFontMetrics(FontStyle::UiTabs, scale);
@@ -971,6 +979,10 @@ void NotebookTab::paintEvent(QPaintEvent *)
             break;
     }
 
+    if (!outline.isEmpty())
+    {
+        bgRect = bgRect.intersected(outline.boundingRect().toAlignedRect());
+    }
     painter.fillRect(bgRect, tabBackground);
 
     // draw color indicator line

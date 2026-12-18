@@ -240,6 +240,12 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         false, "Choose which tabs are visible in the notebook");
 
     SettingWidget::dropdown("Tab style", s.tabStyle)->addTo(layout);
+    SettingWidget::checkbox("Show platform-colored tab outlines",
+                            s.showPlatformTabOutlines)
+        ->setTooltip(
+            "Show glowing Twitch and Kick outlines around channel tabs. "
+            "Adjacent tabs from the same platform share an outline.")
+        ->addTo(layout);
     SettingWidget::checkbox("Extend wrapped tabs", s.growWrappedNotebookLines)
         ->setTooltip("When horizontal tabs are wrapped, extend the line for "
                      "the whole width of the window.")

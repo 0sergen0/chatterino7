@@ -265,6 +265,10 @@ public:
         "/appearance/tabVisibility",
         NotebookTabVisibility::AllTabs,
     };
+    BoolSetting showPlatformTabOutlines = {
+        "/appearance/showPlatformTabOutlines",
+        true,
+    };
     BoolSetting growWrappedNotebookLines = {
         "/appearance/growWrappedNotebookLines",
         false,

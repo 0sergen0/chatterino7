@@ -13,6 +13,7 @@
 #include <QList>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainterPath>
 #include <QWidget>
 
 #include <functional>
@@ -39,7 +40,7 @@ class Notebook : public BaseWidget
 
 public:
     explicit Notebook(QWidget *parent);
-    ~Notebook() override = default;
+    ~Notebook() override;
 
     NotebookTab *addPage(QWidget *page, QString title = QString(),
                          bool select = false);
@@ -138,6 +139,8 @@ public:
 
     // Update layout and tab visibility
     void refresh();
+    void refreshTabOutlines();
+    QPainterPath tabOutlineClipPath(const NotebookTab *tab) const;
 
 protected:
     bool getShowTabs() const;
@@ -205,6 +208,8 @@ protected:
     void sortTabsAlphabetically();
 
 private:
+    class TabOutlineOverlay;
+
     struct LayoutContext {
         int left = 0;
         int right = 0;
@@ -243,6 +248,7 @@ private:
     size_t visibleButtonCount() const;
 
     QList<Item> items_;
+    TabOutlineOverlay *tabOutlineOverlay_ = nullptr;
     std::unordered_set<const QWidget *> unavailablePages_;
     QMenu *menu_ = nullptr;
     QWidget *selectedPage_ = nullptr;

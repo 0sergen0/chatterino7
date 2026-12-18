@@ -31,6 +31,7 @@
 #include <QFormLayout>
 #include <QLayout>
 #include <QList>
+#include <QPainter>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QWheelEvent>
@@ -43,6 +44,211 @@
 
 namespace chatterino {
 
+namespace {
+
+QColor tabPlatformColor(QWidget *page)
+{
+    const auto *container = dynamic_cast<const SplitContainer *>(page);
+    if (!container)
+    {
+        return {};
+    }
+
+    QColor color;
+    for (const auto *split : container->getSplits())
+    {
+        const auto type = split->getChannel()->getType();
+        QColor splitColor;
+        if (type == Channel::Type::Twitch)
+        {
+            splitColor = QColor(145, 70, 255);  // Twitch Purple
+        }
+        else if (type == Channel::Type::Kick)
+        {
+            splitColor = QColor(83, 252, 24);  // Kick Green
+        }
+
+        if (!splitColor.isValid() || (color.isValid() && color != splitColor))
+        {
+            // A mixed-platform or special-purpose tab has no single color.
+            return {};
+        }
+        color = splitColor;
+    }
+    return color;
+}
+
+}  // namespace
+
+class Notebook::TabOutlineOverlay : public QWidget
+{
+public:
+    explicit TabOutlineOverlay(Notebook *notebook)
+        : QWidget(notebook)
+        , notebook_(notebook)
+    {
+        this->setAttribute(Qt::WA_TransparentForMouseEvents);
+        this->setFocusPolicy(Qt::NoFocus);
+    }
+
+    QPainterPath clipPath(const NotebookTab *tab) const
+    {
+        if (!getSettings()->showPlatformTabOutlines)
+        {
+            return {};
+        }
+
+        for (const auto &group : this->groups())
+        {
+            if (std::ranges::find(group.tabs, tab) != group.tabs.end())
+            {
+                return this->outlinePath(group.bounds).translated(-tab->pos());
+            }
+        }
+        return {};
+    }
+
+    void updateOutlines()
+    {
+        for (const auto &item : this->notebook_->items_)
+        {
+            item.tab->QWidget::update();
+        }
+        this->update();
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        switch (event->type())
+        {
+            case QEvent::Move:
+            case QEvent::Resize:
+            case QEvent::Show:
+            case QEvent::Hide:
+                if (getSettings()->showPlatformTabOutlines)
+                {
+                    this->updateOutlines();
+                }
+                break;
+            default:
+                break;
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setBrush(Qt::NoBrush);
+
+        const auto scale = this->notebook_->scale();
+        for (const auto &group : this->groups())
+        {
+            const auto outline =
+                this->outlinePath(group.bounds).translated(-this->pos());
+            if (outline.isEmpty())
+            {
+                continue;
+            }
+
+            // A faint, wider glow under a narrow brand-colored outline.
+            painter.save();
+            painter.setClipRect(group.bounds.translated(-this->pos()));
+            auto glow = group.color;
+            glow.setAlpha(24);
+            painter.setPen(QPen(glow, 5.5 * scale));
+            painter.drawPath(outline);
+            glow.setAlpha(48);
+            painter.setPen(QPen(glow, 3.0 * scale));
+            painter.drawPath(outline);
+            glow.setAlpha(220);
+            painter.setPen(QPen(glow, 1.2 * scale));
+            painter.drawPath(outline);
+            painter.restore();
+        }
+    }
+
+private:
+    struct Group {
+        QColor color;
+        QRect bounds;
+        std::vector<const NotebookTab *> tabs;
+    };
+
+    bool isHorizontal() const
+    {
+        const auto location = this->notebook_->tabLocation_;
+        return location == NotebookTabLocation::Top ||
+               location == NotebookTabLocation::Bottom;
+    }
+
+    QPainterPath outlinePath(const QRect &bounds) const
+    {
+        const auto scale = this->notebook_->scale();
+        const bool horizontal = this->isHorizontal();
+        const auto xInset = (horizontal ? 1.3 : 2.5) * scale;
+        const auto yInset = (horizontal ? 2.5 : 1.3) * scale;
+        const auto radius = 4.0 * scale;
+        QPainterPath path;
+        const auto outline =
+            QRectF(bounds).adjusted(xInset, yInset, -xInset, -yInset);
+        if (!outline.isEmpty())
+        {
+            path.addRoundedRect(outline, radius, radius);
+        }
+        return path;
+    }
+
+    std::vector<Group> groups() const
+    {
+        const bool horizontal = this->isHorizontal();
+        const int spacing =
+            std::max(1, static_cast<int>(this->notebook_->scale()));
+        std::vector<Group> groups;
+        Group current;
+        for (const auto &item : this->notebook_->items_)
+        {
+            if (!item.tab->isVisible())
+            {
+                continue;
+            }
+
+            const auto color = tabPlatformColor(item.page);
+            const auto bounds = item.tab->geometry();
+            const int gap = horizontal
+                                ? bounds.left() - current.bounds.right() - 1
+                                : bounds.top() - current.bounds.bottom() - 1;
+            const bool sameLine =
+                horizontal ? bounds.top() == current.bounds.top() &&
+                                 bounds.height() == current.bounds.height()
+                           : bounds.left() == current.bounds.left() &&
+                                 bounds.width() == current.bounds.width();
+            if (color.isValid() && color == current.color && sameLine &&
+                gap >= 0 && gap <= spacing)
+            {
+                current.bounds = current.bounds.united(bounds);
+                current.tabs.push_back(item.tab);
+                continue;
+            }
+
+            if (current.color.isValid())
+            {
+                groups.push_back(std::move(current));
+            }
+            current = {.color = color, .bounds = bounds, .tabs = {item.tab}};
+        }
+        if (current.color.isValid())
+        {
+            groups.push_back(std::move(current));
+        }
+        return groups;
+    }
+
+    Notebook *notebook_;
+};
+
 Notebook::Notebook(QWidget *parent)
     : BaseWidget(parent)
     , addButton_(new DrawnButton(DrawnButton::Symbol::Plus,
@@ -52,6 +258,8 @@ Notebook::Notebook(QWidget *parent)
                                  },
                                  this))
 {
+    this->tabOutlineOverlay_ = new TabOutlineOverlay(this);
+    this->tabOutlineOverlay_->hide();
     this->addButton_->setHidden(true);
     this->addButton_->enableDrops({"chatterino/split"});
 
@@ -113,6 +321,11 @@ Notebook::Notebook(QWidget *parent)
     this->resizeAddButton();
 }
 
+Notebook::~Notebook()
+{
+    delete std::exchange(this->tabOutlineOverlay_, nullptr);
+}
+
 NotebookTab *Notebook::addPage(QWidget *page, QString title, bool select)
 {
     return this->addPageAt(page, -1, std::move(title), select);
@@ -123,6 +336,7 @@ NotebookTab *Notebook::addPageAt(QWidget *page, int position, QString title,
 {
     auto *tab = new NotebookTab(this);
     tab->page = page;
+    tab->installEventFilter(this->tabOutlineOverlay_);
 
     tab->setCustomTitle(title);
     tab->setTabLocation(this->tabLocation_);
@@ -764,6 +978,7 @@ void Notebook::updateTabVisibility()
     {
         item.tab->setVisible(this->shouldShowTab(item.tab));
     }
+    this->refreshTabOutlines();
 }
 
 bool Notebook::getShowAddButton() const
@@ -872,6 +1087,53 @@ void Notebook::performLayout(bool animated)
             this->addButton_->raise();
         }
     }
+    this->refreshTabOutlines();
+}
+
+void Notebook::refreshTabOutlines()
+{
+    auto *overlay = this->tabOutlineOverlay_;
+    if (!overlay)
+    {
+        return;
+    }
+    if (!getSettings()->showPlatformTabOutlines)
+    {
+        overlay->hide();
+        overlay->updateOutlines();
+        return;
+    }
+
+    QRect strip = this->rect();
+    switch (this->tabLocation_)
+    {
+        case NotebookTabLocation::Top:
+            strip.setBottom(this->lineOffset_ - 1);
+            break;
+        case NotebookTabLocation::Bottom:
+            strip.setTop(this->lineOffset_);
+            break;
+        case NotebookTabLocation::Left:
+            strip.setRight(this->lineOffset_ - 1);
+            break;
+        case NotebookTabLocation::Right:
+            strip.setLeft(this->lineOffset_);
+            break;
+    }
+
+    overlay->setGeometry(strip.intersected(this->rect()));
+    overlay->setVisible(this->showTabs_ && !strip.isEmpty());
+    overlay->raise();
+    overlay->updateOutlines();
+}
+
+QPainterPath Notebook::tabOutlineClipPath(const NotebookTab *tab) const
+{
+    if (this->tabOutlineOverlay_)
+    {
+        return this->tabOutlineOverlay_->clipPath(tab);
+    }
+    return {};
 }
 
 void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
@@ -1589,6 +1851,12 @@ SplitNotebook::SplitNotebook(Window *parent)
     getSettings()->growWrappedNotebookLines.connect(
         [this](bool value) {
             this->setGrowWrappedNotebookLines(value);
+        },
+        this->signalHolder_, true);
+
+    getSettings()->showPlatformTabOutlines.connect(
+        [this](bool) {
+            this->refreshTabOutlines();
         },
         this->signalHolder_, true);
 
