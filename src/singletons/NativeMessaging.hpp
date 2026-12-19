@@ -21,6 +21,7 @@ class Paths;
 namespace chatterino::nm::detail {
 
 QString browserSessionPath(const Paths &paths);
+QString browserSocketName(const Paths &paths);
 
 ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
                                   const QString &filename,
@@ -53,7 +54,6 @@ Atomic<std::optional<QString>> &nmIpcError();
 
 namespace nm::client {
 
-void sendMessage(const QByteArray &array);
 void writeToCout(const QByteArray &array);
 
 }  // namespace nm::client
@@ -94,6 +94,7 @@ private:
 
     ReceiverThread *thread;
     QString browserSessionPath_;
+    QString browserSocketName_;
     std::shared_ptr<KickChannel> pendingKickChannel_;
     pajlada::Signals::ScopedConnection kickChannelResolved_;
 

@@ -8,11 +8,11 @@
 #include "singletons/Paths.hpp"
 #include "util/RenameThread.hpp"
 
-#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QLocalSocket>
 
 #include <iostream>
 #include <thread>
@@ -69,6 +69,11 @@ void runLoop(const Paths &paths)
     const auto sessionPath = nm::detail::browserSessionPath(paths);
     QFileSystemWatcher watcher;
     QByteArray lastSession;
+    QLocalSocket socket;
+    QObject::connect(&socket, &QLocalSocket::connected, &loop, [] {
+        sendToBrowser(
+            QLatin1String{R"({"type":"status","status":"app-ready"})"});
+    });
     auto requestSelection = [&] {
         QFile file(sessionPath);
         if (!file.open(QIODevice::ReadOnly))
@@ -79,8 +84,8 @@ void runLoop(const Paths &paths)
         if (!session.isEmpty() && session != lastSession)
         {
             lastSession = session;
-            sendToBrowser(
-                QLatin1String{R"({"type":"status","status":"app-ready"})"});
+            socket.abort();
+            socket.connectToServer(nm::detail::browserSocketName(paths));
         }
     };
     // Watch the directory because QSaveFile replaces the session file atomically.
@@ -91,7 +96,7 @@ void runLoop(const Paths &paths)
 
     // Keep the host alive while the browser's native port is connected.
     // All browser output stays on this event-loop thread.
-    auto inputThread = std::thread([&loop] {
+    auto inputThread = std::thread([&loop, &socket] {
         while (true)
         {
             auto buffer = receiveFromBrowser();
@@ -103,8 +108,12 @@ void runLoop(const Paths &paths)
             }
             QMetaObject::invokeMethod(
                 &loop,
-                [buffer = std::move(buffer)] {
-                    nm::client::sendMessage(buffer);
+                [&socket, buffer = std::move(buffer)] {
+                    if (socket.state() == QLocalSocket::ConnectedState)
+                    {
+                        socket.write(buffer);
+                        socket.write("\n");
+                    }
                 },
                 Qt::QueuedConnection);
         }

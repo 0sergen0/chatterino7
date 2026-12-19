@@ -13,7 +13,6 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Settings.hpp"
-#include "util/IpcQueue.hpp"
 #include "util/PostToThread.hpp"
 #include "util/XDGDirectory.hpp"
 
@@ -24,6 +23,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStringBuilder>
@@ -44,7 +45,6 @@ using namespace chatterino::literals;
 const QString EXTENSION_ID = u"glknmaideaikkmemifbfkhnomoknepka"_s;
 // Derived from the public manifest key in 0sergen0/chatterino-browser-ext.
 const QString FORK_EXTENSION_ID = u"ebdoilagpiiiopljofmcoeieeclgdnnl"_s;
-constexpr const size_t MESSAGE_SIZE = 1024;
 
 struct Config {
 #ifdef Q_OS_WIN
@@ -208,6 +208,13 @@ QString browserSessionPath(const Paths &paths)
         .filePath(QStringLiteral("browser-session"));
 }
 
+QString browserSocketName(const Paths &paths)
+{
+    return QStringLiteral("chatterino-browser-") %
+           paths.applicationFilePathHash % u"-" %
+           QString::number(qHash(paths.settingsDirectory, 0), 16);
+}
+
 ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
                                   const QString &filename,
                                   const QJsonDocument &json)
@@ -356,11 +363,6 @@ std::string &getNmQueueName(const Paths &paths)
 
 namespace nm::client {
 
-void sendMessage(const QByteArray &array)
-{
-    ipc::sendMessage("chatterino_gui", array);
-}
-
 void writeToCout(const QByteArray &array)
 {
     const auto *data = array.data();
@@ -384,10 +386,6 @@ NativeMessagingServer::NativeMessagingServer()
 
 NativeMessagingServer::~NativeMessagingServer()
 {
-    if (!ipc::IpcQueue::remove("chatterino_gui"))
-    {
-        qCWarning(chatterinoNativeMessage) << "Failed to remove message queue";
-    }
     this->thread->requestInterruption();
     this->thread->quit();
     // Most likely, the receiver thread will still wait for a message
@@ -407,6 +405,8 @@ void NativeMessagingServer::start()
 {
     this->browserSessionPath_ =
         nm::detail::browserSessionPath(getApp()->getPaths());
+    this->browserSocketName_ =
+        nm::detail::browserSocketName(getApp()->getPaths());
     this->thread->start();
 }
 
@@ -418,19 +418,44 @@ NativeMessagingServer::ReceiverThread::ReceiverThread(
 
 void NativeMessagingServer::ReceiverThread::run()
 {
-    auto [messageQueue, error] =
-        ipc::IpcQueue::tryReplaceOrCreate("chatterino_gui", 100, MESSAGE_SIZE);
-
-    if (!error.isEmpty())
+    QLocalServer server;
+    server.setSocketOptions(QLocalServer::UserAccessOption);
+    QObject::connect(&server, &QLocalServer::newConnection, &server, [&] {
+        while (auto *socket = server.nextPendingConnection())
+        {
+            auto buffer = std::make_shared<QByteArray>();
+            QObject::connect(socket, &QLocalSocket::disconnected, socket,
+                             &QObject::deleteLater);
+            QObject::connect(
+                socket, &QLocalSocket::readyRead, socket,
+                [this, socket, buffer] {
+                    buffer->append(socket->readAll());
+                    if (buffer->size() > 1024 * 1024)
+                    {
+                        socket->abort();
+                        return;
+                    }
+                    qsizetype end;
+                    while ((end = buffer->indexOf('\n')) >= 0)
+                    {
+                        const auto document =
+                            QJsonDocument::fromJson(buffer->first(end));
+                        buffer->remove(0, end + 1);
+                        if (document.isObject())
+                        {
+                            this->handleMessage(document.object());
+                        }
+                    }
+                });
+        }
+    });
+    if (!server.listen(this->parent_.browserSocketName_))
     {
-        qCDebug(chatterinoNativeMessage)
-            << "Failed to create message queue:" << error;
-
-        nmIpcError().set(error);
+        nmIpcError().set(server.errorString());
         return;
     }
 
-    // Publish a new session only after the receiver queue is ready.
+    // Publish a new session only after the local server is listening.
     // Native hosts watch this file with OS notifications.
     QSaveFile session(this->parent_.browserSessionPath_);
     const auto sessionID = QUuid::createUuid().toByteArray();
@@ -441,17 +466,7 @@ void NativeMessagingServer::ReceiverThread::run()
             << "Could not notify browsers that Chatterino is ready";
     }
 
-    while (!this->isInterruptionRequested())
-    {
-        auto buf = messageQueue->receive();
-        if (buf.isEmpty())
-        {
-            continue;
-        }
-        auto document = QJsonDocument::fromJson(buf);
-
-        this->handleMessage(document.object());
-    }
+    this->exec();
 }
 
 void NativeMessagingServer::ReceiverThread::handleMessage(
