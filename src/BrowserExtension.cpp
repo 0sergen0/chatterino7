@@ -5,10 +5,16 @@
 #include "BrowserExtension.hpp"
 
 #include "singletons/NativeMessaging.hpp"
+#include "singletons/Paths.hpp"
 #include "util/RenameThread.hpp"
 
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+
 #include <iostream>
-#include <memory>
 #include <thread>
 
 #ifdef Q_OS_WIN
@@ -57,38 +63,55 @@ QByteArray receiveFromBrowser()
     return buffer;
 }
 
-void runLoop()
+void runLoop(const Paths &paths)
 {
-    auto receivedMessage = std::make_shared<std::atomic_bool>(true);
+    QEventLoop loop;
+    const auto sessionPath = nm::detail::browserSessionPath(paths);
+    QFileSystemWatcher watcher;
+    QByteArray lastSession;
+    auto requestSelection = [&] {
+        QFile file(sessionPath);
+        if (!file.open(QIODevice::ReadOnly))
+        {
+            return;
+        }
+        const auto session = file.readAll();
+        if (!session.isEmpty() && session != lastSession)
+        {
+            lastSession = session;
+            sendToBrowser(
+                QLatin1String{R"({"type":"status","status":"app-ready"})"});
+        }
+    };
+    // Watch the directory because QSaveFile replaces the session file atomically.
+    QObject::connect(&watcher, &QFileSystemWatcher::directoryChanged, &loop,
+                     requestSelection);
+    watcher.addPath(QFileInfo(sessionPath).absolutePath());
+    requestSelection();
 
-    auto thread = std::thread([=]() {
+    // Keep the host alive while the browser's native port is connected.
+    // All browser output stays on this event-loop thread.
+    auto inputThread = std::thread([&loop] {
         while (true)
         {
-            using namespace std::chrono_literals;
-            if (!receivedMessage->exchange(false))
+            auto buffer = receiveFromBrowser();
+            if (buffer.isNull())
             {
-                sendToBrowser(QLatin1String{
-                    R"({"type":"status","status":"exiting-host","reason":"no message was received in 10s"})"});
-                _Exit(1);
+                QMetaObject::invokeMethod(&loop, &QEventLoop::quit,
+                                          Qt::QueuedConnection);
+                return;
             }
-            std::this_thread::sleep_for(10s);
+            QMetaObject::invokeMethod(
+                &loop,
+                [buffer = std::move(buffer)] {
+                    nm::client::sendMessage(buffer);
+                },
+                Qt::QueuedConnection);
         }
     });
-    renameThread(thread, "BrowserPingCheck");
-
-    while (true)
-    {
-        auto buffer = receiveFromBrowser();
-        if (buffer.isNull())
-        {
-            break;
-        }
-
-        receivedMessage->store(true);
-
-        nm::client::sendMessage(buffer);
-    }
-
+    renameThread(inputThread, "BrowserInput");
+    loop.exec();
+    inputThread.join();
     sendToBrowser(QLatin1String{
         R"({"type":"status","status":"exiting-host","reason":"received EOF"})"});
     _Exit(0);
@@ -97,11 +120,11 @@ void runLoop()
 
 namespace chatterino {
 
-void runBrowserExtensionHost()
+void runBrowserExtensionHost(const Paths &paths)
 {
     initFileMode();
 
-    runLoop();
+    runLoop(paths);
 }
 
 }  // namespace chatterino

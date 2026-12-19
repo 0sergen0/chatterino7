@@ -24,8 +24,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStringBuilder>
+#include <QUuid>
 
 #include <iostream>
 
@@ -199,6 +201,12 @@ void writeManifestToCustomPath(const QJsonDocument &manifest)
 }  // namespace
 
 namespace chatterino::nm::detail {
+
+QString browserSessionPath(const Paths &paths)
+{
+    return QDir(paths.miscDirectory)
+        .filePath(QStringLiteral("browser-session"));
+}
 
 ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
                                   const QString &filename,
@@ -397,6 +405,8 @@ NativeMessagingServer::~NativeMessagingServer()
 
 void NativeMessagingServer::start()
 {
+    this->browserSessionPath_ =
+        nm::detail::browserSessionPath(getApp()->getPaths());
     this->thread->start();
 }
 
@@ -418,6 +428,17 @@ void NativeMessagingServer::ReceiverThread::run()
 
         nmIpcError().set(error);
         return;
+    }
+
+    // Publish a new session only after the receiver queue is ready.
+    // Native hosts watch this file with OS notifications.
+    QSaveFile session(this->parent_.browserSessionPath_);
+    const auto sessionID = QUuid::createUuid().toByteArray();
+    if (!session.open(QIODevice::WriteOnly) ||
+        session.write(sessionID) != sessionID.size() || !session.commit())
+    {
+        qCWarning(chatterinoNativeMessage)
+            << "Could not notify browsers that Chatterino is ready";
     }
 
     while (!this->isInterruptionRequested())

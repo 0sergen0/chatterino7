@@ -14,7 +14,13 @@
 #include <optional>
 #include <vector>
 
+namespace chatterino {
+class Paths;
+}
+
 namespace chatterino::nm::detail {
+
+QString browserSessionPath(const Paths &paths);
 
 ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
                                   const QString &filename,
@@ -87,6 +93,7 @@ private:
     void selectKickWatchingChannel(const QString &name);
 
     ReceiverThread *thread;
+    QString browserSessionPath_;
     std::shared_ptr<KickChannel> pendingKickChannel_;
     pajlada::Signals::ScopedConnection kickChannelResolved_;
 

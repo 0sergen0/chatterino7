@@ -118,7 +118,7 @@ NotebookTab::NotebookTab(Notebook *notebook)
 
     this->setMouseTracking(true);
 
-    this->menu_.addAction(u"Rename Tab…"_s, this, [this]() {
+    this->menu_.addAction(u"Rename Tabâ€¦"_s, this, [this]() {
         this->showRenameDialog();
     });
 
@@ -927,8 +927,14 @@ void NotebookTab::paintEvent(QPaintEvent *)
         painter.setClipPath(outline, Qt::IntersectClip);
     }
 
-    painter.setFont(app->getFonts()->getFont(FontStyle::UiTabs, scale));
-    auto metrics = app->getFonts()->getFontMetrics(FontStyle::UiTabs, scale);
+    const bool notification =
+        !this->selected_ &&
+        this->highlightState_ == HighlightState::Highlighted;
+    const QColor notificationColor("#FF5C65");
+    auto font = app->getFonts()->getFont(FontStyle::UiTabs, scale);
+    font.setBold(notification);
+    painter.setFont(font);
+    const QFontMetrics metrics(font);
 
     int height = int(scale * NOTEBOOK_TAB_HEIGHT);
 
@@ -1012,7 +1018,10 @@ void NotebookTab::paintEvent(QPaintEvent *)
             break;
     }
 
-    painter.fillRect(lineRect, lineColor);
+    if (!notification)
+    {
+        painter.fillRect(lineRect, lineColor);
+    }
 
     // draw live indicator
     if ((this->isLive_ || this->isRerun_) && getSettings()->showTabLive)
@@ -1044,7 +1053,7 @@ void NotebookTab::paintEvent(QPaintEvent *)
     }
 
     // set the pen color
-    painter.setPen(colors.text);
+    painter.setPen(notification ? notificationColor : colors.text);
 
     float compactDivider = getCompactDivider(getSettings()->tabStyle);
     // set area for text
@@ -1071,7 +1080,23 @@ void NotebookTab::paintEvent(QPaintEvent *)
 
     QTextOption option(alignment);
     option.setWrapMode(QTextOption::NoWrap);
+    painter.save();
+    painter.setClipRect(textRect, Qt::IntersectClip);
     painter.drawText(textRect, this->getTitle(), option);
+    painter.restore();
+
+    if (notification && !this->getTitle().isEmpty())
+    {
+        const auto underlineWidth = std::min(width, textRect.width());
+        const auto underlineX =
+            textRect.left() + std::max(0, (textRect.width() - width) / 2);
+        const auto underlineY =
+            std::min(qreal(textRect.center().y() + metrics.height() / 2),
+                     bgRect.bottom() - 3.0 * scale);
+        painter.fillRect(QRectF(underlineX, underlineY, underlineWidth,
+                                std::max(1.0, 2.0 * scale)),
+                         notificationColor);
+    }
 
     // draw close x
     if (this->shouldDrawXButton())
