@@ -30,6 +30,7 @@
 #include "providers/twitch/TwitchCommon.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
+#include "util/MultiChannel.hpp"
 #include "util/PostToThread.hpp"
 #include "util/RatelimitBucket.hpp"
 #include "util/Twitch.hpp"
@@ -41,6 +42,7 @@
 #include <QCoreApplication>
 #include <QMetaEnum>
 
+#include <algorithm>
 #include <cassert>
 #include <functional>
 #include <mutex>
@@ -719,7 +721,23 @@ void TwitchIrcServer::setWatchingChannel(ChannelPtr newWatchingChannel)
 {
     assertInGuiThread();
 
-    this->watchingChannel.reset(newWatchingChannel);
+    const auto current = this->watchingChannel.get();
+    if (current == newWatchingChannel)
+    {
+        return;
+    }
+
+    // Repeated browser selections, including the other stream in an accepted
+    // Multi Chat, must not replace that chat with a single channel.
+    if (const auto *multi = dynamic_cast<const MultiChannel *>(current.get());
+        multi && std::ranges::any_of(multi->channels(), [&](const auto &child) {
+            return child.channel == newWatchingChannel;
+        }))
+    {
+        return;
+    }
+
+    this->watchingChannel.reset(std::move(newWatchingChannel));
 }
 
 ChannelPtr TwitchIrcServer::getWhispersChannel() const

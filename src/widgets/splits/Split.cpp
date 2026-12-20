@@ -12,6 +12,7 @@
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/notifications/NotificationController.hpp"
+#include "messages/Message.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
@@ -26,6 +27,7 @@
 #include "util/MultiChannel.hpp"
 #include "util/QMagicEnumTagged.hpp"
 #include "util/StreamLink.hpp"
+#include "util/WatchingMultiChat.hpp"
 #include "widgets/ChatterListWidget.hpp"
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 #include "widgets/dialogs/SelectChannelFiltersDialog.hpp"
@@ -146,6 +148,21 @@ Split::Split(QWidget *parent)
             this->updateInputPlaceholder();
         });
     this->updateInputPlaceholder();
+
+    QObject::connect(
+        this->view_, &ChannelView::messageAddedToChannel, this,
+        [this](MessagePtr &message) {
+            if (!getSettings()->pulseTextInputOnSelfMessage)
+            {
+                return;
+            }
+            auto user = getApp()->getAccounts()->twitch.getCurrent();
+            if (!user->isAnon() && message->userID == user->getUserId())
+            {
+                // A message from yourself was just received in this split
+                this->input_->triggerSelfMessageReceived();
+            }
+        });
 
     // clear SplitInput selection when selecting in ChannelView
     // this connection can be ignored since the ChannelView is owned by this Split
@@ -917,7 +934,10 @@ void Split::setChannel(IndirectChannel newChannel)
     this->indirectChannelChangedConnection_ =
         newChannel.getChannelChanged().connect([this] {
             QTimer::singleShot(0, this, [this] {
-                this->setChannel(this->channel_);
+                if (this->view_->underlyingChannel() != this->channel_.get())
+                {
+                    this->setChannel(this->channel_);
+                }
             });
         });
 
@@ -930,23 +950,9 @@ void Split::setChannel(IndirectChannel newChannel)
             this->actionRequested.invoke(Action::RefreshTab);
         });
 
-    QObject::connect(
-        this->view_, &ChannelView::messageAddedToChannel, this,
-        [this](MessagePtr &message) {
-            if (!getSettings()->pulseTextInputOnSelfMessage)
-            {
-                return;
-            }
-            auto user = getApp()->getAccounts()->twitch.getCurrent();
-            if (!user->isAnon() && message->userID == user->getUserId())
-            {
-                // A message from yourself was just received in this split
-                this->input_->triggerSelfMessageReceived();
-            }
-        });
-
     this->channelChanged.invoke();
     this->actionRequested.invoke(Action::RefreshTab);
+    checkWatchingMultiChat(this);
 
     // Queue up save because: Split channel changed
     getApp()->getWindows()->queueSave();

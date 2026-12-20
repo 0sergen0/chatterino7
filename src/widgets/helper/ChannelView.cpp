@@ -42,6 +42,7 @@
 #include "util/MultiChannel.hpp"
 #include "util/QMagicEnum.hpp"
 #include "util/Twitch.hpp"
+#include "util/WatchingMultiChat.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/dialogs/ReplyThreadPopup.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -3706,6 +3707,13 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
         break;
         case Link::ViewThread: {
             this->showReplyThreadPopup(layout->getMessagePtr());
+        }
+        break;
+        case Link::WatchMultiChat: {
+            if (event->button() == Qt::LeftButton && this->split_)
+            {
+                acceptWatchingMultiChat(this->split_, link.value);
+            }
         }
         break;
         case Link::JumpToMessage: {

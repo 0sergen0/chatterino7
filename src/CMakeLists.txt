@@ -723,6 +723,8 @@ set(SOURCE_FILES
         util/Variant.hpp
         util/VectorMessageSink.cpp
         util/VectorMessageSink.hpp
+        util/WatchingMultiChat.cpp
+        util/WatchingMultiChat.hpp
         util/WidgetHelpers.cpp
         util/WidgetHelpers.hpp
         util/WindowsHelper.cpp
