@@ -138,12 +138,6 @@ protected:
     {
         switch (event->type())
         {
-            case QEvent::Paint:
-                if (getSettings()->showPlatformTabOutlines)
-                {
-                    this->update();
-                }
-                break;
             case QEvent::Move:
             case QEvent::Resize:
             case QEvent::Show:

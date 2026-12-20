@@ -118,7 +118,7 @@ NotebookTab::NotebookTab(Notebook *notebook)
 
     this->setMouseTracking(true);
 
-    this->menu_.addAction(u"Rename Tab…"_s, this, [this]() {
+    this->menu_.addAction(u"Rename Tabâ€¦"_s, this, [this]() {
         this->showRenameDialog();
     });
 
@@ -627,6 +627,7 @@ void NotebookTab::updateHighlightStateDueSourcesChange()
         if (this->highlightState_ != HighlightState::NewMessage)
         {
             this->highlightState_ = HighlightState::NewMessage;
+            this->notebook_->refreshTabOutlines();
             this->update();
         }
     }
@@ -635,6 +636,7 @@ void NotebookTab::updateHighlightStateDueSourcesChange()
         if (this->highlightState_ != HighlightState::None)
         {
             this->highlightState_ = HighlightState::None;
+            this->notebook_->refreshTabOutlines();
             this->update();
         }
     }
@@ -666,6 +668,7 @@ void NotebookTab::copyHighlightStateAndSourcesFrom(const NotebookTab *sourceTab)
     }
 
     this->highlightState_ = sourceTab->highlightState_;
+    this->notebook_->refreshTabOutlines();
     this->update();
 }
 
@@ -698,6 +701,7 @@ void NotebookTab::setSelected(bool value)
 
     this->highlightSources_.clear();
     this->highlightState_ = HighlightState::None;
+    this->notebook_->refreshTabOutlines();
 
     this->update();
 }
@@ -778,6 +782,7 @@ void NotebookTab::setHighlightState(HighlightState newHighlightStyle)
     }
 
     this->highlightState_ = newHighlightStyle;
+    this->notebook_->refreshTabOutlines();
     this->update();
 }
 
@@ -832,6 +837,7 @@ void NotebookTab::updateHighlightState(HighlightState newHighlightStyle,
     }
 
     this->highlightState_ = newHighlightStyle;
+    this->notebook_->refreshTabOutlines();
     this->update();
 }
 
