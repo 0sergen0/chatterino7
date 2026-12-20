@@ -138,6 +138,12 @@ protected:
     {
         switch (event->type())
         {
+            case QEvent::Paint:
+                if (getSettings()->showPlatformTabOutlines)
+                {
+                    this->update();
+                }
+                break;
             case QEvent::Move:
             case QEvent::Resize:
             case QEvent::Show:
@@ -191,6 +197,45 @@ protected:
             drawStroke(24, 5.5);
             drawStroke(48, 3.0);
             drawStroke(220, 1.2);
+
+            // Overlay the highlighted tab's top edge while retaining the
+            // platform-colored outline on the other edges.
+            for (const auto *tab : group.tabs)
+            {
+                if (tab->isSelected() ||
+                    tab->highlightState() != HighlightState::Highlighted)
+                {
+                    continue;
+                }
+                const auto tabBounds =
+                    QRectF(tab->geometry()).translated(-this->pos());
+                const auto outlineBounds = outline.boundingRect();
+                const auto left =
+                    std::max(tabBounds.left(), outlineBounds.left());
+                const auto right =
+                    std::min(tabBounds.right(), outlineBounds.right());
+                if (right <= left)
+                {
+                    continue;
+                }
+                QColor red = getTheme()->tabs.highlighted.line.regular;
+                const auto fade = std::min(14.0 * scale, (right - left) * 0.4);
+                QLinearGradient gradient(left, 0, right, 0);
+                auto transparent = red;
+                transparent.setAlpha(0);
+                gradient.setColorAt(0, transparent);
+                gradient.setColorAt(fade / (right - left), red);
+                gradient.setColorAt(1 - fade / (right - left), red);
+                gradient.setColorAt(1, transparent);
+                painter.save();
+                painter.setClipRect(
+                    QRectF(left, outlineBounds.top() - 4 * scale, right - left,
+                           6 * scale),
+                    Qt::IntersectClip);
+                painter.setPen(QPen(QBrush(gradient), 1.8 * scale));
+                painter.drawPath(outline);
+                painter.restore();
+            }
             painter.restore();
         }
     }
