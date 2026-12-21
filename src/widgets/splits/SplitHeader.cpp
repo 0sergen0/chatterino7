@@ -46,8 +46,13 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
+#include <QVarLengthArray>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -151,7 +156,66 @@ void cleanRoomModeText(QString &text, bool hasModRights)
     }
 }
 
+QVarLengthArray<Channel *, 4> uniqueChannels(const MultiChannel &multi)
+{
+    QVarLengthArray<Channel *, 4> channels;
+    for (const auto &child : multi.channels())
+    {
+        auto *channel = child.channel.get();
+        if (std::ranges::find(channels, channel) == channels.end())
+        {
+            channels.push_back(channel);
+        }
+    }
+    return channels;
+}
+
+std::optional<qulonglong> liveViewerCount(const Channel *channel)
+{
+    if (const auto *twitch = dynamic_cast<const TwitchChannel *>(channel))
+    {
+        const auto status = twitch->accessStreamStatus();
+        if (status->live)
+        {
+            return status->viewerCount;
+        }
+    }
+    else if (const auto *kick = dynamic_cast<const KickChannel *>(channel))
+    {
+        const auto &status = kick->streamData();
+        if (status.isLive)
+        {
+            return status.viewerCount;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<qulonglong> totalLiveViewers(const MultiChannel &multi)
+{
+    std::optional<qulonglong> total;
+    for (const auto *channel : uniqueChannels(multi))
+    {
+        if (const auto viewers = liveViewerCount(channel))
+        {
+            const auto sum = total.value_or(0);
+            // Keep the count representable even if an API provides a bad value.
+            total =
+                sum + std::min(*viewers,
+                               std::numeric_limits<qulonglong>::max() - sum);
+        }
+    }
+    return total;
+}
+
+bool hideTooltipStreamStats()
+{
+    return getApp()->getStreamerMode()->isEnabled() &&
+           getSettings()->streamerModeHideViewerCountAndDuration;
+}
+
 auto formatTooltip(const TwitchChannel::StreamStatus &s, QString thumbnail,
+                   qulonglong viewerCount, bool combined,
                    bool limitSize = false)
 {
     auto title = [&s]() -> QString {
@@ -196,19 +260,19 @@ auto formatTooltip(const TwitchChannel::StreamStatus &s, QString thumbnail,
         return s.game.toHtmlEscaped() + "<br>";
     }();
 
-    auto extraStreamData = [&s]() -> QString {
-        if (getApp()->getStreamerMode()->isEnabled() &&
-            getSettings()->streamerModeHideViewerCountAndDuration)
+    auto extraStreamData = [&s, viewerCount, combined]() -> QString {
+        if (hideTooltipStreamStats())
         {
             return QStringLiteral(
                 "<span style=\"color: #808892;\">&lt;Streamer "
                 "Mode&gt;</span>");
         }
 
-        return QString("%1 for %2 with %3 viewers")
+        return QString("%1 for %2 with %3 %4")
             .arg(s.rerun ? "Vod-casting" : "Live")
             .arg(s.uptime)
-            .arg(localizeNumbers(s.viewerCount));
+            .arg(localizeNumbers(viewerCount))
+            .arg(combined ? "total viewers" : "viewers");
     }();
 
     return QString("<p style=\"text-align: center;\">" +  //
@@ -220,14 +284,21 @@ auto formatTooltip(const TwitchChannel::StreamStatus &s, QString thumbnail,
     );
 }
 
-auto formatOfflineTooltip(const TwitchChannel::StreamStatus &s)
+auto formatOfflineTooltip(const TwitchChannel::StreamStatus &s,
+                          std::optional<qulonglong> total)
 {
+    QString details = s.title.toHtmlEscaped();
+    if (total && !hideTooltipStreamStats())
+    {
+        details += "<br>" + localizeNumbers(*total) + " total viewers";
+    }
     return QString("<p style=\"text-align: center;\">Offline<br>%1</p>")
-        .arg(s.title.toHtmlEscaped());
+        .arg(details);
 }
 
 auto formatTitle(const TwitchChannel::StreamStatus &s, Settings &settings,
-                 const std::vector<HelixMinimalUser> &sharedChatParticipants)
+                 const std::vector<HelixMinimalUser> &sharedChatParticipants,
+                 qulonglong viewerCount)
 {
     auto title = QString();
 
@@ -267,7 +338,7 @@ auto formatTitle(const TwitchChannel::StreamStatus &s, Settings &settings,
     }
     if (settings.headerViewerCount)
     {
-        title += " - " + localizeNumbers(s.viewerCount);
+        title += " - " + localizeNumbers(viewerCount);
     }
     if (settings.headerGame && !s.game.isEmpty())
     {
@@ -970,6 +1041,22 @@ void SplitHeader::handleChannelChanged()
 
     this->channelConnections_.clear();
     auto channel = this->split_->getChannel();
+    auto connectStreamUpdates = [this](Channel *child) {
+        if (auto *twitch = dynamic_cast<TwitchChannel *>(child))
+        {
+            this->channelConnections_.managedConnect(
+                twitch->streamStatusChanged, [this] {
+                    this->updateChannelText();
+                });
+        }
+        else if (auto *kick = dynamic_cast<KickChannel *>(child))
+        {
+            this->channelConnections_.managedConnect(
+                kick->streamDataChanged, [this] {
+                    this->updateChannelText();
+                });
+        }
+    };
     if (auto *multiChannel = dynamic_cast<MultiChannel *>(channel.get()))
     {
         this->channelConnections_.managedConnect(
@@ -977,26 +1064,22 @@ void SplitHeader::handleChannelChanged()
                 this->handleChannelChanged();
                 this->updateRoomModes();
             });
+        for (auto *child : uniqueChannels(*multiChannel))
+        {
+            connectStreamUpdates(child);
+        }
         if (const auto *active = multiChannel->activeChannel())
         {
             channel = active->channel;
         }
     }
-    else if (auto *kickChannel = dynamic_cast<KickChannel *>(channel.get()))
+    else
     {
-        this->channelConnections_.managedConnect(kickChannel->streamDataChanged,
-                                                 [this]() {
-                                                     this->updateChannelText();
-                                                 });
+        connectStreamUpdates(channel.get());
     }
 
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        this->channelConnections_.managedConnect(
-            twitchChannel->streamStatusChanged, [this]() {
-                this->updateChannelText();
-            });
-
         this->channelConnections_.managedConnect(
             twitchChannel->pinnedMessageChanged, [this]() {
                 this->updatePinButton();
@@ -1093,7 +1176,10 @@ void SplitHeader::updateChannelText()
 {
     auto indirectChannel = this->split_->getIndirectChannel();
     this->isLive_ = false;
-    this->tooltipText_ = QString();
+    const auto previousTooltip = std::exchange(this->tooltipText_, QString());
+    const auto channel = this->split_->getChannel();
+    const auto *multi = dynamic_cast<const MultiChannel *>(channel.get());
+    const auto total = multi ? totalLiveViewers(*multi) : std::nullopt;
 
     auto selectedChannel = this->split_->getSelectedChannel();
 
@@ -1136,8 +1222,14 @@ void SplitHeader::updateChannelText()
             {
                 NetworkRequest(url, NetworkRequestType::Get)
                     .caller(this)
-                    .onSuccess([this](auto result) {
+                    .onSuccess([this, requested = std::weak_ptr<Channel>(
+                                          selectedChannel)](auto result) {
                         assert(!isAppAboutToQuit());
+                        if (requested.lock() !=
+                            this->split_->getSelectedChannel())
+                        {
+                            return;
+                        }
 
                         // NOTE: We do not follow the redirects, so we need to make sure we only treat code 200 as a valid image
                         if (result.status() == 200)
@@ -1154,15 +1246,17 @@ void SplitHeader::updateChannelText()
                     .execute();
                 this->lastThumbnail_.restart();
             }
-            this->tooltipText_ = formatTooltip(*streamStatus, this->thumbnail_);
+            const auto viewers = total.value_or(streamStatus->viewerCount);
+            this->tooltipText_ = formatTooltip(*streamStatus, this->thumbnail_,
+                                               viewers, multi != nullptr);
 
-            title +=
-                formatTitle(*streamStatus, *getSettings(),
-                            twitchChannel->getSharedChatSessionParticipants());
+            title += formatTitle(
+                *streamStatus, *getSettings(),
+                twitchChannel->getSharedChatSessionParticipants(), viewers);
         }
         else
         {
-            this->tooltipText_ = formatOfflineTooltip(*streamStatus);
+            this->tooltipText_ = formatOfflineTooltip(*streamStatus, total);
         }
     }
     else if (auto *kickChannel =
@@ -1180,8 +1274,15 @@ void SplitHeader::updateChannelText()
                 NetworkRequest(stream.thumbnailUrl, NetworkRequestType::Get)
                     .caller(this)
                     .followRedirects(true)
-                    .onSuccess([this](const auto &result) {
+                    .onSuccess([this,
+                                requested = std::weak_ptr<Channel>(
+                                    selectedChannel)](const auto &result) {
                         assert(!isAppAboutToQuit());
+                        if (requested.lock() !=
+                            this->split_->getSelectedChannel())
+                        {
+                            return;
+                        }
 
                         this->thumbnail_ =
                             QString::fromLatin1(result.getData().toBase64());
@@ -1190,13 +1291,21 @@ void SplitHeader::updateChannelText()
                     .execute();
                 this->lastThumbnail_.restart();
             }
-            this->tooltipText_ = formatTooltip(twitch, this->thumbnail_, true);
-            title += formatTitle(twitch, *getSettings(), {});
+            const auto viewers = total.value_or(stream.viewerCount);
+            this->tooltipText_ = formatTooltip(twitch, this->thumbnail_,
+                                               viewers, multi != nullptr, true);
+            title += formatTitle(twitch, *getSettings(), {}, viewers);
         }
         else
         {
-            this->tooltipText_ = formatOfflineTooltip(twitch);
+            this->tooltipText_ = formatOfflineTooltip(twitch, total);
         }
+    }
+
+    // An inactive platform can still be live when the sending channel is offline.
+    if (!this->isLive_ && total && getSettings()->headerViewerCount)
+    {
+        title += " - " + localizeNumbers(*total);
     }
 
     if (!title.isEmpty() && !this->split_->getFilters().empty())
@@ -1205,6 +1314,18 @@ void SplitHeader::updateChannelText()
     }
 
     this->titleLabel_->setText(title.isEmpty() ? "<empty>" : title);
+    if (this->tooltipWidget_->isVisible() &&
+        previousTooltip != this->tooltipText_)
+    {
+        if (this->tooltipText_.isEmpty())
+        {
+            this->tooltipWidget_->hide();
+        }
+        else
+        {
+            this->tooltipWidget_->setOne({nullptr, this->tooltipText_});
+        }
+    }
 }
 
 void SplitHeader::updateIcons()
