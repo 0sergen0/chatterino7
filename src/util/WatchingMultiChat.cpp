@@ -18,6 +18,7 @@
 
 #include <array>
 #include <functional>
+#include <tuple>
 
 namespace chatterino {
 namespace {
@@ -42,9 +43,14 @@ struct Broadcasts {
     bool operator==(const Broadcasts &) const = default;
 };
 
+struct AcceptedBroadcast {
+    Broadcasts broadcasts;
+    Platform sendingPlatform;
+};
+
 // Remember only broadcasts explicitly accepted during this application run.
 // A name alone is insufficient: either platform can start a different stream.
-QHash<QString, Broadcasts> acceptedBroadcasts;
+QHash<QString, AcceptedBroadcast> acceptedBroadcasts;
 
 struct WatchingView {
     QPointer<Split> split;
@@ -107,14 +113,50 @@ void lookupLiveSession(Platform platform, const QString &name,
     }
 }
 
-void openMultiChat(const QString &name, Platform platform)
+void openMultiChat(const QString &name, Platform platform,
+                   const Broadcasts &broadcasts)
 {
     const std::array<MultiChannel::Spec, 2> channels{{
         {platform, name},
         {otherPlatform(platform), name},
     }};
-    getApp()->getTwitch()->setWatchingChannel(std::make_shared<MultiChannel>(
-        channels, MultiChannelIndicatorMode::PlatformBadgeAlways));
+    auto multi = std::make_shared<MultiChannel>(
+        channels, MultiChannelIndicatorMode::PlatformBadgeAlways);
+
+    const auto key = name.toLower();
+    const auto accepted = acceptedBroadcasts.constFind(key);
+    if (broadcasts.complete() && accepted != acceptedBroadcasts.cend() &&
+        accepted->broadcasts == broadcasts)
+    {
+        // The browser can be on either platform. Restore the user's sending
+        // platform, regardless of the order of the two child channels.
+        if (accepted->sendingPlatform != platform)
+        {
+            multi->setActiveChannelIndex(1);
+        }
+
+        std::ignore = multi->activeChannelChanged.connect(
+            [key, broadcasts, weak = std::weak_ptr(multi)] {
+                const auto channel = weak.lock();
+                if (!channel ||
+                    getApp()->getTwitch()->getWatchingChannel().get() !=
+                        channel)
+                {
+                    return;
+                }
+                auto remembered = acceptedBroadcasts.find(key);
+                if (remembered != acceptedBroadcasts.end() &&
+                    remembered->broadcasts == broadcasts)
+                {
+                    if (const auto *active = channel->activeChannel())
+                    {
+                        remembered->sendingPlatform = active->platform;
+                    }
+                }
+            });
+    }
+
+    getApp()->getTwitch()->setWatchingChannel(std::move(multi));
 }
 
 void offerOrOpen(const WatchingView &view, const Broadcasts &broadcasts)
@@ -128,9 +170,9 @@ void offerOrOpen(const WatchingView &view, const Broadcasts &broadcasts)
     const auto accepted = acceptedBroadcasts.constFind(key);
     if (broadcasts.complete() && accepted != acceptedBroadcasts.cend())
     {
-        if (*accepted == broadcasts)
+        if (accepted->broadcasts == broadcasts)
         {
-            openMultiChat(view.name, view.platform);
+            openMultiChat(view.name, view.platform, broadcasts);
             return;
         }
         acceptedBroadcasts.remove(key);
@@ -220,12 +262,14 @@ void acceptWatchingMultiChat(Split *split, const QString &offer)
     }
 
     const Broadcasts broadcasts{parts[1], parts[2]};
+    const auto platform =
+        watching->isKickChannel() ? Platform::Kick : Platform::Twitch;
     if (broadcasts.complete())
     {
-        acceptedBroadcasts.insert(parts[0].toLower(), broadcasts);
+        acceptedBroadcasts.insert(parts[0].toLower(),
+                                  AcceptedBroadcast{broadcasts, platform});
     }
-    openMultiChat(parts[0], watching->isKickChannel() ? Platform::Kick
-                                                      : Platform::Twitch);
+    openMultiChat(parts[0], platform, broadcasts);
 }
 
 }  // namespace chatterino
