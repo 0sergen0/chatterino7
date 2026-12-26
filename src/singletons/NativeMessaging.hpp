@@ -20,7 +20,6 @@ class Paths;
 
 namespace chatterino::nm::detail {
 
-QString browserSessionPath(const Paths &paths);
 QString browserSocketName(const Paths &paths);
 
 ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
@@ -93,7 +92,6 @@ private:
     void selectKickWatchingChannel(const QString &name);
 
     ReceiverThread *thread;
-    QString browserSessionPath_;
     QString browserSocketName_;
     std::shared_ptr<KickChannel> pendingKickChannel_;
     pajlada::Signals::ScopedConnection kickChannelResolved_;

@@ -9,9 +9,6 @@
 #include "util/RenameThread.hpp"
 
 #include <QEventLoop>
-#include <QFile>
-#include <QFileInfo>
-#include <QFileSystemWatcher>
 #include <QLocalSocket>
 
 #include <iostream>
@@ -66,35 +63,23 @@ QByteArray receiveFromBrowser()
 void runLoop(const Paths &paths)
 {
     QEventLoop loop;
-    const auto sessionPath = nm::detail::browserSessionPath(paths);
-    QFileSystemWatcher watcher;
-    QByteArray lastSession;
     QLocalSocket socket;
     QObject::connect(&socket, &QLocalSocket::connected, &loop, [] {
         sendToBrowser(
             QLatin1String{R"({"type":"status","status":"app-ready"})"});
     });
-    auto requestSelection = [&] {
-        QFile file(sessionPath);
-        if (!file.open(QIODevice::ReadOnly))
-        {
-            return;
-        }
-        const auto session = file.readAll();
-        if (!session.isEmpty() && session != lastSession)
-        {
-            lastSession = session;
-            socket.abort();
-            socket.connectToServer(nm::detail::browserSocketName(paths));
-        }
+    // The browser may keep its native port open after the GUI is closed.
+    // In that case exit even if the browser input thread is blocked on stdin.
+    const auto exitHost = [] {
+        sendToBrowser(QLatin1String{
+            R"({"type":"status","status":"exiting-host","reason":"Chatterino is not running"})"});
+        _Exit(0);
     };
-    // Watch the directory because QSaveFile replaces the session file atomically.
-    QObject::connect(&watcher, &QFileSystemWatcher::directoryChanged, &loop,
-                     requestSelection);
-    watcher.addPath(QFileInfo(sessionPath).absolutePath());
-    requestSelection();
+    QObject::connect(&socket, &QLocalSocket::disconnected, &loop, exitHost);
+    QObject::connect(&socket, &QLocalSocket::errorOccurred, &loop, exitHost);
+    socket.connectToServer(nm::detail::browserSocketName(paths));
 
-    // Keep the host alive while the browser's native port is connected.
+    // Keep the host alive only while the GUI is connected.
     // All browser output stays on this event-loop thread.
     auto inputThread = std::thread([&loop, &socket] {
         while (true)
