@@ -12,7 +12,7 @@ namespace chatterino {
 class KickEmotes
 {
 public:
-    static constexpr std::array<std::pair<QStringView, QStringView>, 143>
+    static constexpr std::array<std::pair<QStringView, QStringView>, 151>
         verifiedCollectibles{{
             {u"5747849", u"collectibles4Weird"},
             {u"5748042", u"collectiblesAAAA"},
@@ -47,12 +47,14 @@ public:
             {u"6491440", u"collectiblesFLASHED"},
             {u"5747862", u"collectiblesFREEDOM"},
             {u"5747863", u"collectiblesFeelsBadMan"},
+            {u"5747865", u"collectiblesFeelsBirthdayMan"},
             {u"5747866", u"collectiblesFeelsComfyMan"},
             {u"5747868", u"collectiblesFeelsDankMan"},
             {u"5747870", u"collectiblesFeelsGoodMan"},
             {u"6406329", u"collectiblesFlamingO"},
             {u"6406306", u"collectiblesFloridaCat"},
             {u"5748120", u"collectiblesGG"},
+            {u"6550061", u"collectiblesGnomeRave"},
             {u"6406273", u"collectiblesGoldenCrocodile"},
             {u"5747999", u"collectiblesGoldenFIRE"},
             {u"5748000", u"collectiblesGoldenKEKLEO"},
@@ -74,6 +76,7 @@ public:
             {u"5747950", u"collectiblesKEKL"},
             {u"5748066", u"collectiblesL"},
             {u"5748067", u"collectiblesLETSGO"},
+            {u"5747891", u"collectiblesLife"},
             {u"5748011", u"collectiblesListening"},
             {u"5748073", u"collectiblesMONKE"},
             {u"6406300", u"collectiblesMoney"},
@@ -85,10 +88,12 @@ public:
             {u"5748053", u"collectiblesNerd"},
             {u"5747897", u"collectiblesNiceMeme"},
             {u"6406274", u"collectiblesNumberPlate"},
+            {u"6550064", u"collectiblesNutCracker"},
             {u"5748082", u"collectiblesOMEGADANCE"},
             {u"5747927", u"collectiblesOk"},
             {u"5747900", u"collectiblesOkayge"},
             {u"5748029", u"collectiblesOneGuy"},
+            {u"5748085", u"collectiblesPETTHEMODS"},
             {u"5747975", u"collectiblesPOGGIES"},
             {u"5747903", u"collectiblesPagChomp"},
             {u"5747993", u"collectiblesPepeCringe"},
@@ -102,6 +107,7 @@ public:
             {u"5748093", u"collectiblesSCHIZO"},
             {u"5747978", u"collectiblesSTARE"},
             {u"5747851", u"collectiblesSTONKS"},
+            {u"6550067", u"collectiblesSantaJam"},
             {u"5748095", u"collectiblesSaved"},
             {u"6550070", u"collectiblesSlideThru"},
             {u"5747926", u"collectiblesSmoge"},
@@ -123,6 +129,7 @@ public:
             {u"5747941", u"collectiblesYEP"},
             {u"5748109", u"collectiblescatJAM"},
             {u"5747877", u"collectiblesdamn"},
+            {u"5748024", u"collectiblesessaying"},
             {u"5747880", u"collectiblesglorp"},
             {u"5748111", u"collectibleshappie"},
             {u"5748034", u"collectibleshmmMeeting"},
@@ -150,6 +157,7 @@ public:
             {u"5747952", u"collectiblespeepoSip"},
             {u"5747990", u"collectiblespeepoSit"},
             {u"5748122", u"collectiblespepeD"},
+            {u"5748123", u"collectiblespepeJAM"},
             {u"5747992", u"collectiblespepega"},
             {u"5747986", u"collectiblespepoHmm"},
             {u"5747994", u"collectiblesslayyy"},
