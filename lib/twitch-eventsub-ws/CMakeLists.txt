@@ -9,12 +9,7 @@ list(APPEND CMAKE_MODULE_PATH
 project(twitch-eventsub-ws VERSION 0.1.0)
 
 # Find boost on the system
-find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json)
-
-# Boost.JSON 1.93 uses compiled CharConv functions even when built from src.hpp.
-if(NOT VCPKG_TARGET_TRIPLET AND Boost_VERSION VERSION_GREATER_EQUAL "1.93.0")
-    find_package(Boost ${Boost_VERSION} EXACT REQUIRED CONFIG COMPONENTS charconv)
-endif()
+find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json charconv)
 
 # Find OpenSSL on the system
 find_package(OpenSSL REQUIRED)
@@ -31,7 +26,7 @@ endif()
 find_package(Qt${MAJOR_QT_VERSION} REQUIRED COMPONENTS Core)
 find_package(Python3 COMPONENTS Interpreter)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(cmake/GenerateJson.cmake)
