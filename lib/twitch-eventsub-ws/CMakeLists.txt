@@ -11,6 +11,11 @@ project(twitch-eventsub-ws VERSION 0.1.0)
 # Find boost on the system
 find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json)
 
+# Boost.JSON 1.93 uses compiled CharConv functions even when built from src.hpp.
+if(NOT VCPKG_TARGET_TRIPLET AND Boost_VERSION VERSION_GREATER_EQUAL "1.93.0")
+    find_package(Boost ${Boost_VERSION} EXACT REQUIRED CONFIG COMPONENTS charconv)
+endif()
+
 # Find OpenSSL on the system
 find_package(OpenSSL REQUIRED)
 
