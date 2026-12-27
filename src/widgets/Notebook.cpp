@@ -212,21 +212,13 @@ protected:
                 {
                     continue;
                 }
-                QColor red = getTheme()->tabs.highlighted.line.regular;
-                const auto fade = std::min(14.0 * scale, (right - left) * 0.4);
-                QLinearGradient gradient(left, 0, right, 0);
-                auto transparent = red;
-                transparent.setAlpha(0);
-                gradient.setColorAt(0, transparent);
-                gradient.setColorAt(fade / (right - left), red);
-                gradient.setColorAt(1 - fade / (right - left), red);
-                gradient.setColorAt(1, transparent);
+                const auto red = getTheme()->tabs.highlighted.line.regular;
                 painter.save();
                 painter.setClipRect(
                     QRectF(left, outlineBounds.top() - 4 * scale, right - left,
                            6 * scale),
                     Qt::IntersectClip);
-                painter.setPen(QPen(QBrush(gradient), 1.8 * scale));
+                painter.setPen(QPen(red, 1.8 * scale));
                 painter.drawPath(outline);
                 painter.restore();
             }
