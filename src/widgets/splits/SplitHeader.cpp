@@ -734,6 +734,34 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
         }
     }
 
+    {
+        auto *action = new QAction(this);
+        action->setText("Mute highlight sounds");
+        action->setCheckable(true);
+
+        auto notifySeq = h->getDisplaySequence(
+            HotkeyCategory::Split, "setHighlightSounds", {{"toggle"}});
+        if (notifySeq.isEmpty())
+        {
+            notifySeq = h->getDisplaySequence(HotkeyCategory::Split,
+                                              "setHighlightSounds",
+                                              {std::vector<QString>()});
+        }
+        action->setShortcut(notifySeq);
+
+        QObject::connect(
+            menu.get(), &QMenu::aboutToShow, this, [action, this]() {
+                action->setChecked(getSettings()->isMutedChannel(
+                    this->split_->getSelectedChannel()->getName()));
+            });
+        QObject::connect(action, &QAction::triggered, this, [this]() {
+            getSettings()->toggleMutedChannel(
+                this->split_->getSelectedChannel()->getName());
+        });
+
+        menu->addAction(action);
+    }
+
     menu->addSeparator();
 
     {
@@ -822,34 +850,6 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
                 getApp()->getNotifications()->updateChannelNotification(
                     this->split_->getSelectedChannel()->getName(),
                     Platform::Twitch);
-            });
-
-            moreMenu->addAction(action);
-        }
-
-        {
-            auto *action = new QAction(this);
-            action->setText("Mute highlight sounds");
-            action->setCheckable(true);
-
-            auto notifySeq = h->getDisplaySequence(
-                HotkeyCategory::Split, "setHighlightSounds", {{"toggle"}});
-            if (notifySeq.isEmpty())
-            {
-                notifySeq = h->getDisplaySequence(HotkeyCategory::Split,
-                                                  "setHighlightSounds",
-                                                  {std::vector<QString>()});
-            }
-            action->setShortcut(notifySeq);
-
-            QObject::connect(
-                moreMenu, &QMenu::aboutToShow, this, [action, this]() {
-                    action->setChecked(getSettings()->isMutedChannel(
-                        this->split_->getSelectedChannel()->getName()));
-                });
-            QObject::connect(action, &QAction::triggered, this, [this]() {
-                getSettings()->toggleMutedChannel(
-                    this->split_->getSelectedChannel()->getName());
             });
 
             moreMenu->addAction(action);
